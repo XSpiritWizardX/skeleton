@@ -1,0 +1,17 @@
+namespace countdown
+
+fn announce(seconds: u64) -> str {
+    if seconds == 0 { "Liftoff!\n" } else { "T-minus ${seconds}\n" }
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    for elapsed in 0..6u64 {
+        std.sys.Stdio.write_out(announce(5 - elapsed))?
+    }
+}
+
+test "countdown and launch messages" {
+    assert announce(5) == "T-minus 5\n"
+    assert announce(1) == "T-minus 1\n"
+    assert announce(0) == "Liftoff!\n"
+}
