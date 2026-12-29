@@ -1,17 +1,39 @@
-namespace countdown
+namespace arena
 
-fn announce(seconds: u64) -> str {
-    if seconds == 0 { "Liftoff!\n" } else { "T-minus ${seconds}\n" }
+pub fn kills_needed(level: u64) -> u64 {
+    5 + level * 3
+}
+
+pub fn wave_size(wave: u64) -> u64 {
+    6 + wave * 4
+}
+
+pub fn enemy_health(wave: u64) -> u64 {
+    2 + wave
+}
+
+pub fn shot_power(power: u64) -> u64 {
+    2 + power
+}
+
+pub fn can_merge(first: u64, second: u64) -> bool {
+    first >= 2 && second >= 2
 }
 
 pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
-    for elapsed in 0..6u64 {
-        std.sys.Stdio.write_out(announce(5 - elapsed))?
-    }
+    let first = kills_needed(0)
+    std.sys.Stdio.write_out("First upgrade at ${first} kills. Open index.html to play.\n")?
 }
 
-test "countdown and launch messages" {
-    assert announce(5) == "T-minus 5\n"
-    assert announce(1) == "T-minus 1\n"
-    assert announce(0) == "Liftoff!\n"
+test "first and second upgrade costs" {
+    assert kills_needed(0) == 5
+    assert kills_needed(1) == 8
+}
+
+test "waves scale and merges require both components" {
+    assert wave_size(2) > wave_size(1)
+    assert enemy_health(2) > enemy_health(1)
+    assert shot_power(2) == 4
+    assert can_merge(2, 2)
+    assert !can_merge(2, 1)
 }

@@ -1,0 +1,67 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Night Circuit</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101923;color:#f5ebcd;font:16px system-ui}canvas{display:block;width:100vw;height:100dvh;touch-action:none}header{position:fixed;top:16px;left:16px;background:#101920eb;border:1px solid #52666e;padding:10px 16px;border-radius:5px;pointer-events:none}strong,h1{font-family:Georgia,serif}#stats{display:block;font:13px monospace;margin-top:6px}dialog{width:min(440px,92vw);max-height:88dvh;background:#192a32;color:#fff1d7;border:1px solid #92b5aa;padding:28px;border-radius:8px}dialog::backdrop{background:#09101bad}h1{margin:0;font-size:38px}p{line-height:1.55;color:#c0d4cf}button{width:100%;text-align:left;background:#304744;color:white;border:1px solid #65857c;border-radius:4px;padding:12px;margin:4px 0;font:inherit;cursor:pointer}button:hover,button:focus-visible{background:#466359}button small{display:block;color:#d2e4de;margin-top:4px}#notice{position:fixed;bottom:12%;width:100%;text-align:center;color:#ffda84;pointer-events:none;font-weight:700}
+</style>
+<canvas aria-label="Scrolling arena"></canvas><header><strong>Night Circuit</strong><span id="stats"></span></header><div id="notice" aria-live="polite"></div><dialog><h1></h1><p></p><section></section></dialog>
+<script>
+function kills_needed(level) { return 5 + level * 3; }
+function wave_size(wave) { return 6 + wave * 4; }
+function enemy_health(wave) { return 2 + wave; }
+function shot_power(power) { return 2 + power; }
+function can_merge(first, second) { return first >= 2 && second >= 2; }
+const canvas=document.querySelector('canvas'), ctx=canvas.getContext('2d'), dialog=document.querySelector('dialog');
+const keys=new Set(), upgrades=[
+ ['Coil','Increase damage per bolt.'],['Fork','Fire another bolt in a spread.'],
+ ['Ember','Bolts deal bonus damage.'],['Pulse','Deal periodic damage around you.'],
+ ['Thrusters','Move faster.'],['Capacitor','Fire faster.'],['Hull','Raise max health and repair.']
+];
+let game, width,height,last=0,stick=null;
+function resize(){width=innerWidth;height=canvas.clientHeight;const ratio=Math.min(devicePixelRatio,2);canvas.width=width*ratio;canvas.height=height*ratio;ctx.setTransform(ratio,0,0,ratio,0,0)}
+resize();addEventListener('resize',resize);
+function menu(title,body,items){document.querySelector('h1').textContent=title;document.querySelector('dialog p').textContent=body;const section=document.querySelector('section');section.replaceChildren();for(const [label,detail,act] of items){const btn=document.createElement('button'),small=document.createElement('small');btn.textContent=label;small.textContent=detail;btn.append(small);btn.onclick=()=>{dialog.close();act()};section.append(btn)}if(!dialog.open)dialog.showModal();keys.clear();stick=null}
+dialog.oncancel=e=>e.preventDefault();
+function start(){game={x:0,y:0,hp:6,max:6,inv:0,level:0,xp:0,kills:0,wave:1,left:wave_size(1),spawn:0,fire:0,pulse:0,ring:0,up:Array(7).fill(0),arc:false,nova:false,enemies:[],shots:[],notice:0};document.querySelector('#notice').textContent='';last=performance.now()}
+function flash(msg){document.querySelector('#notice').textContent=msg;game.notice=2}
+function choose(){let g=game;const picks=upgrades.map((_,i)=>i);
+ for(let i=picks.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[picks[i],picks[j]]=[picks[j],picks[i]]}
+ menu('Choose an upgrade','Coil II + Fork II unlock Chain Lightning. Ember II + Pulse II unlock Solar Nova.',picks.slice(0,3).map(i=>[upgrades[i][0]+' · '+(g.up[i]+1),upgrades[i][1],()=>{
+ g.up[i]++;if(i===6){g.max+=2;g.hp=Math.min(g.max,g.hp+4)}
+ if(!g.arc&&can_merge(g.up[0],g.up[1])){g.arc=true;flash('Merged · Chain Lightning')}
+ if(!g.nova&&can_merge(g.up[2],g.up[3])){g.nova=true;flash('Merged · Solar Nova')}
+ last=performance.now()}]))}
+addEventListener('keydown',e=>{if(!dialog.open&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();keys.add(e.key.toLowerCase())});addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));addEventListener('blur',()=>{keys.clear();stick=null});
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);stick={id:e.pointerId,x:e.clientX,y:e.clientY,dx:0,dy:0}};
+canvas.onpointermove=e=>{if(stick?.id===e.pointerId){stick.dx=e.clientX-stick.x;stick.dy=e.clientY-stick.y}};
+canvas.onlostpointercapture=()=>stick=null;
+function update(dt){const g=game,u=g.up;
+ let dx=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'))+(stick?.dx||0)/45;
+ let dy=Number(keys.has('s')||keys.has('arrowdown'))-Number(keys.has('w')||keys.has('arrowup'))+(stick?.dy||0)/45;
+ const norm=Math.max(1,Math.hypot(dx,dy));g.x+=dx/norm*(155+15*u[4])*dt;g.y+=dy/norm*(155+15*u[4])*dt;
+ g.spawn-=dt;g.inv-=dt;g.fire-=dt;g.pulse-=dt;g.ring-=dt;g.notice-=dt;if(g.notice<=0)document.querySelector('#notice').textContent='';
+ if(g.left&&g.spawn<=0&&g.enemies.length<90){let a=Math.random()*Math.PI*2;let r=Math.min(380,Math.max(160,Math.min(width,height)*.55));let fast=(g.left%4===0);g.enemies.push({x:g.x+r*Math.cos(a),y:g.y+r*Math.sin(a),hp:enemy_health(g.wave),fast});g.left--;g.spawn=Math.max(.12,.8/(1+.08*g.wave))}
+ let target,near=Infinity;
+ for(const e of g.enemies){let x=g.x-e.x,y=g.y-e.y,d=Math.hypot(x,y);let speed=(e.fast?85:55)+Math.min(80,3*g.wave);
+ e.x+=x/Math.max(1,d)*speed*dt;e.y+=y/Math.max(1,d)*speed*dt;if(d<near){near=d;target=e}
+ if(d<18&&g.inv<=0){g.hp--;g.inv=.8}}
+ if(target&&near<490&&g.fire<=0){let a=Math.atan2(target.y-g.y,target.x-g.x);let count=Math.min(9,1+u[1]);for(let i=0;i<count;i++){let angle=a+(i-Math.floor(count/2))*.13;g.shots.push({x:g.x,y:g.y,vx:Math.cos(angle)*420,vy:Math.sin(angle)*420,life:1.3})}g.fire=.42/(1+.2*u[5])}
+ for(const shot of g.shots){shot.x+=shot.vx*dt;shot.y+=shot.vy*dt;shot.life-=dt;for(const e of g.enemies){if(e.hp>0&&Math.hypot(e.x-shot.x,e.y-shot.y)<14){e.hp-=shot_power(u[0])+u[2];shot.life=0;if(g.arc){let second=g.enemies.find(b=>b!==e&&b.hp>0&&Math.hypot(e.x-b.x,e.y-b.y)<110);if(second){second.hp-=shot_power(u[0]);g.zap=[e.x,e.y,second.x,second.y];g.zapTime=.13}}break}}}
+ g.zapTime=(g.zapTime||0)-dt;g.shots=g.shots.filter(s=>s.life>0);
+ if(u[3]&&g.pulse<=0){g.radius=g.nova?170:90;g.ring=.35;g.pulse=1.8;for(const e of g.enemies)if(Math.hypot(g.x-e.x,g.y-e.y)<g.radius)e.hp-=u[3]*(g.nova?3:1)}
+ const alive=g.enemies.filter(e=>e.hp>0),dead=g.enemies.length-alive.length;g.xp+=dead;g.kills+=dead;g.enemies=alive;
+ if(g.hp<=0){menu('Signal lost','Wave '+g.wave+' · '+g.kills+' kills',[['Restart','Launch a fresh run.',start]]);return}
+ if(!g.left&&!alive.length){g.wave++;g.left=wave_size(g.wave);flash('Wave '+g.wave)}
+ if(g.xp>=kills_needed(g.level)){g.xp-=kills_needed(g.level);g.level++;choose()}
+}
+function disc(x,y,r,c){ctx.fillStyle=c;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill()}
+function draw(){const g=game;ctx.fillStyle='#101c26';ctx.fillRect(0,0,width,height);ctx.save();ctx.translate(width/2-g.x,height/2-g.y);
+ for(let x=Math.floor((g.x-width/2)/72)*72;x<g.x+width/2;x+=72)for(let y=Math.floor((g.y-height/2)/72)*72;y<g.y+height/2;y+=72){ctx.fillStyle='#2c454e';ctx.fillRect(x,y,5,1);ctx.fillRect(x+2,y-2,1,5)}
+ for(const e of g.enemies){ctx.save();ctx.translate(e.x,e.y);ctx.rotate(Math.atan2(g.y-e.y,g.x-e.x));ctx.fillStyle=e.fast?'#ffbf64':'#e56e72';ctx.beginPath();ctx.moveTo(12,0);ctx.lineTo(-9,-8);ctx.lineTo(-5,0);ctx.lineTo(-9,8);ctx.closePath();ctx.fill();ctx.restore()}
+ for(const s of g.shots)disc(s.x,s.y,3,g.arc?'#cff6ff':'#ffd66e');
+ if(g.zapTime>0){ctx.strokeStyle='#b5efff';ctx.beginPath();ctx.moveTo(g.zap[0],g.zap[1]);ctx.lineTo(g.zap[2],g.zap[3]);ctx.stroke()}
+ if(g.ring>0){ctx.strokeStyle=g.nova?'#ff9961':'#a7eee5';ctx.beginPath();ctx.arc(g.x,g.y,g.radius*(1-g.ring/.35),0,7);ctx.stroke()}
+ disc(g.x,g.y,13,g.inv>0?'#ffffff':'#74d9c6');disc(g.x,g.y,8,'#274353');disc(g.x+2,g.y-2,3,'#ffdd94');ctx.restore();
+ if(stick){disc(stick.x,stick.y,34,'#92b5aa44');let m=Math.max(1,Math.hypot(stick.dx,stick.dy)/30);disc(stick.x+stick.dx/m,stick.y+stick.dy/m,12,'#cfebe4aa')}
+ document.querySelector('#stats').textContent='Wave '+g.wave+' · Hull '+g.hp+'/'+g.max+' · Kills '+g.kills+' · Upgrade '+g.xp+'/'+kills_needed(g.level)}
+function frame(now){let dt=Math.max(0,Math.min(.04,(now-last)/1000));last=now;if(!dialog.open)update(dt);draw();requestAnimationFrame(frame)}
+start();menu('Night Circuit','Survive the swarm. Move with WASD, arrow keys, or drag on the arena. Weapons fire automatically.',[['Launch','First upgrade at five kills.',start]]);requestAnimationFrame(frame)
+</script></html>
