@@ -1,33 +1,23 @@
 <!doctype html>
 <html lang="en"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#151219"><title>Vesper Keep</title>
-<link rel="stylesheet" href="game.css"></head>
-<body data-mode="0">
-<main>
-<section id="cover" aria-labelledby="title">
- <div class="intro"><div class="rule" aria-hidden="true">✦</div>
- <h1 id="title">Vesper<br><em>Keep</em></h1>
- <p id="premise">You are the final boss. Turn fallen heroes into power, awaken your monstrous form, and break the Last Crusade at your throne.</p>
- <button class="primary" id="launch" disabled>Claim the throne <span aria-hidden="true">→</span></button>
- <p id="status" role="status">Opening the gates…</p></div>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#141d1d">
+<title>Bonefall · The Million</title><link rel="stylesheet" href="game.css">
+</head><body><main>
+<section id="cover"><div class="intro"><h1 id="title">Bonefall</h1>
+<p id="premise">One worn blade. A million skeletons closing in from every side. Forge your next weapon from the last one you fell.</p>
+<button class="primary" id="launch" disabled>Enter the horde <span aria-hidden="true">→</span></button>
+<p id="status" role="status">Preparing the battlefield…</p></div></section>
+<section id="battle" hidden>
+<header><h2>Bonefall</h2><span id="clock"></span></header>
+<div class="readout"><div><small>Skeletons remaining</small><strong id="remaining">1,000,000</strong></div><div><small>Bones</small><strong id="wallet">0</strong></div></div>
+<div class="field"><canvas width="720" height="480" aria-label="A survivor surrounded by skeleton formations. Drag to move, or use WASD and arrow keys."></canvas></div>
+<div class="track"><progress id="completion" value="0" max="1000000"></progress><span id="slain"></span></div>
+<div class="actions"><button id="forge" class="primary">Bone forge</button><button id="dash" class="secondary">Dash</button></div>
+<p class="help">Attacks are automatic. Drag or use WASD to move. Dash to break through a crowd.</p><small id="saved">Progress saves on this device.</small>
 </section>
-<section id="siege" hidden>
- <header><strong>Vesper Keep</strong><span id="wave"></span></header>
- <div class="field"><canvas width="720" height="480" aria-label="The chapel courtyard and approaching enemies"></canvas></div>
- <div class="meters"><div><label>Boss vitality <b id="hp"></b></label><progress id="health"></progress></div><div><label>Next relic <b id="xp"></b></label><progress id="altar"></progress></div><div class="blood"><label>Blood</label><b id="balance"></b></div></div>
- <div class="campaign"><h2 id="act"></h2><p id="objective"></p><div class="raid-actions"><button id="rush" class="secondary">Sound the war horn</button><button id="form" class="primary" hidden>Unleash final form</button></div>
- <div id="party" hidden><h3>Mark a champion</h3><div class="raid-actions"><button class="secondary" data-mark="1"></button><button class="secondary" data-mark="2"></button><button class="secondary" data-mark="3"></button></div></div>
- <details><summary>Your powers</summary><ul id="arsenal"></ul></details><small id="elapsed"></small><small id="checkpoint">Progress saves on this device.</small></div>
- <p id="merges" hidden></p>
-</section>
-<section id="shop" hidden aria-labelledby="shop-title">
- <div class="sheet"><div class="shop-head"><h2 id="shop-title">Reliquary</h2><b id="purse"></b></div>
- <p class="hint">Choose a relic, then confirm your offering.</p>
- <div id="choices"></div>
- <button id="buy" class="primary" disabled>Choose a relic</button>
- <button id="save" class="secondary">Keep my blood</button>
- <details><summary>Relic combinations</summary><p>Thorn II + Branch II → Briar Chain</p><p>Cinder II + Bell II → Ash Vespers</p><p>Blood Thorns II + Life Drain II → heal on kills</p><p>Corpse Bloom + Ash Vespers → empowered death bursts</p></details>
- </div>
-</section>
+<section id="shop" role="dialog" aria-modal="true" aria-labelledby="shop-title" hidden><div class="sheet">
+<div class="shop-head"><h2 id="shop-title">Bone forge</h2><b id="purse"></b></div>
+<nav class="tabs" aria-label="Upgrade category"><button data-tab="0">Weapons</button><button data-tab="1">Magic</button><button data-tab="2">Powers</button></nav>
+<div id="choices"></div><button class="primary" id="buy" disabled>Select an upgrade</button><button class="secondary" id="back">Return to battle</button>
+</div></section>
 </main><script type="module" src="host.js"></script></body></html>

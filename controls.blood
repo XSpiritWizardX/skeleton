@@ -1,40 +1,37 @@
 namespace arena
-
 struct Input {
-    dragging: bool = false
+    left: bool = false, right: bool = false, up: bool = false, down: bool = false,
+    drag: bool = false, origin: Point = Point {}, stick: Point = Point {}
 }
-
-fn begin(mut g: Game, seed: u32) {
-    if g.mode == .Over {
-        g.hp = g.max_hp
-        g.mode = .Live
-        g.immunity = 180
-        for e in mut g.enemies { e.pos = scaled(unit(e.pos), 210.0) }
+fn direction(input: Input) -> Point {
+    if input.drag { return input.stick }
+    Point { x: (if input.right { 1.0 } else { 0.0 }) - (if input.left { 1.0 } else { 0.0 }),
+            y: (if input.down { 1.0 } else { 0.0 }) - (if input.up { 1.0 } else { 0.0 }) }
+}
+fn key(mut g: Game, mut input: Input, code: i32, down: bool, fresh: bool) {
+    match code {
+        4 | 80 => input.left = down, 7 | 79 => input.right = down,
+        26 | 82 => input.up = down, 22 | 81 => input.down = down, _ => ()
+    }
+    if !down || !fresh { return }
+    if g.mode == .Title && code == 40 { start(mut g); return }
+    if code == 5 {
+        if g.mode == .Live { g.mode = .Forge; input = Input {} }
+        else if g.mode == .Forge { g.mode = .Live }
         return
     }
-    g = Game { mode: .Live, rng: seed.to_u64() }
-}
-
-fn key(mut g: Game, code: i32, down: bool, fresh: bool, seed: u32) {
-    if !down || !fresh { return }
-    if g.mode == .Live {
-        if code == 21 { g.rushed = true; g.spawn_timer = 0 }
-        if code == 9 && g.wave >= 73 && g.cooldown == 0 { g.fury = 625; g.cooldown = 2500 }
-        if code >= 65 && code <= 67 { g.mark = (code - 64).to_u64() }
+    if g.mode == .Forge {
+        if code == 40 { let _ = buy(mut g, g.selection) }
+        if code == 81 { g.selection = (g.selection + 1) % POWERS }
+        if code == 82 { g.selection = (g.selection + POWERS - 1) % POWERS }
     }
-    if g.mode == .Upgrade && code == 44 { g.mode = .Live; return }
-    if g.mode == .Upgrade && code >= 30 && code <= 32 { choose(mut g, (code - 30).to_u64()) }
-    else if (g.mode == .Title || g.mode == .Over) && (code == 40 || code == 44) { begin(mut g, seed) }
+    if g.mode == .Live && code == 44 && g.dash == 0 { g.dash = 180; g.fatigue = 0 }
 }
-
-fn point_input(mut g: Game, mut input: Input, lx: f32, ly: f32, down: bool, seed: u32) {
-    if down && !input.dragging {
-        if g.mode == .Title || g.mode == .Over { begin(mut g, seed) }
-        else if g.mode == .Upgrade && ly >= 306.0 && ly < 333.0 && lx >= 104.0 && lx < 616.0 { g.mode = .Live }
-        else if g.mode == .Upgrade && lx >= 104.0 && lx < 616.0 && ly >= 196.0 && ly < 304.0 {
-            choose(mut g, ((ly - 196.0) / 36.0).to_u64())
-        }
-    }
-    input.dragging = down
+fn point_input(mut g: Game, mut input: Input, x: f32, y: f32, down: bool) {
+    if !down { input.drag = false; input.stick = Point {}; return }
+    if g.mode == .Title { start(mut g) }
+    if g.mode != .Live { return }
+    if !input.drag { input.origin = Point { x: x.to_f64(), y: y.to_f64() } }
+    input.drag = true
+    input.stick = Point { x: x.to_f64() - input.origin.x, y: y.to_f64() - input.origin.y }
 }
-

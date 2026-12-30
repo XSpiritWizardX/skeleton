@@ -28,94 +28,6 @@ fn label(r: Renderer, x: i32, y: i32, scale: i32, text: str) needs { Sdl } {
     }
 }
 
-fn screen(world: Point, player: Point) -> Point {
-    Point { x: 360.0 + world.x - player.x, y: 240.0 + world.y - player.y }
-}
-
-fn upgrade_name(i: u64) -> str {
-    match i { 0 => "THORN", 1 => "BRANCH", 2 => "CINDER", 3 => "BELL", 4 => "LANTERN", 5 => "VIGIL", 6 => "STONE", 7 => "SKELETON GUARD", 8 => "FROST CHAINS", 9 => "BLOOD THORNS", 10 => "SILVER QUILL", 11 => "GRAVE HALO", 12 => "ECHO CHIME", 13 => "LIFE DRAIN", 14 => "WAR HORN", 15 => "BONE ARMOR", 16 => "REAPER", _ => "CORPSE BLOOM" }
-}
-
-fn upgrade_note(i: u64) -> str {
-    match i { 0 => "BOLT DAMAGE", 1 => "BOLT SPREAD", 2 => "BURN DAMAGE", 3 => "AREA STRIKE", 4 => "FIRING RANGE", 5 => "FIRE RATE", 6 => "REPAIR AND HEALTH", 7 => "BONUS PHASE DAMAGE", 8 => "SLOW HEROES", 9 => "RETURN DAMAGE", 10 => "BOLT SPEED", 11 => "PULSE RANGE", 12 => "PULSE RATE", 13 => "REGENERATE HEALTH", 14 => "FASTER RAIDS", 15 => "LONGER WARD", 16 => "EXECUTE DAMAGE", _ => "DEATH EXPLOSIONS" }
-}
-
-fn arena_view(r: Renderer, g: Game) needs { Sdl } {
-    color(r, 0x312535)
-    let ox = (g.player.x.to_i64() % 48).to_i32()
-    let oy = (g.player.y.to_i64() % 48).to_i32()
-    for i in 0..17i32 {
-        for j in 0..12i32 {
-            let x = 48 * i - ox
-            let y = 48 * j - oy
-            box_at(r, x - 2, y, 5, 1)
-            box_at(r, x, y - 2, 1, 5)
-        }
-    }
-    moving_art(r, g)
-    // Three lancet spires sit above a gate lit by the reliquary.
-    for i in 0..3i32 {
-        let x = 342 + 18 * i
-        let top = if i == 1 { 198i32 } else { 210i32 }
-        color(r, 0x998698)
-        box_at(r, x - 6, top + 16, 13, 250 - top - 16)
-        color(r, 0x6f485e)
-        for k in 0..16i32 {
-            line(r, x - k / 2, top + k, x + k / 2, top + k)
-        }
-        color(r, 0xf5bc79)
-        box_at(r, x - 1, top + 20, 3, 7)
-    }
-    color(r, if g.immunity > 0 { 0xf7c494u32 } else { 0x806578u32 })
-    box_at(r, 335, 247, 51, 10)
-    color(r, 0x371e32)
-    box_at(r, 355, 240, 11, 17)
-    color(r, 0xe0596a)
-    box_at(r, 358, 241, 5, 10)
-}
-
-fn paint(r: Renderer, g: Game) needs { Sdl } {
-    color(r, 0x17121b)
-    let _ = Sdl.clear(r)
-    arena_view(r, g)
-    color(r, 0x271723)
-    box_at(r, 0, 0, 720, 32)
-    color(r, 0xc1ded6)
-    label(r, 12, 10, 2, "WAVE ${g.wave}   KEEP ${g.hp}/${g.max_hp}   BLOOD ${g.blood}   ALTAR ${g.xp}/${upgrade_cost(g)}")
-    if g.mode == .Live {
-        color(r, 0xffcd87)
-        if chain(g) { label(r, 14, 450, 2, "BRIAR CHAIN") }
-        if nova(g) { label(r, 14, 430, 2, "ASH VESPERS") }
-        return
-    }
-    color(r, 0x301e2c)
-    box_at(r, 84, 114, 552, 252)
-    color(r, 0xcb9a65)
-    box_at(r, 84, 114, 4, 252)
-    if g.mode == .Upgrade {
-        label(r, 108, 142, 4, "RELIQUARY")
-        for i in 0..3u64 {
-            let item = g.offers[i]
-            let top = 196 + 36 * i.to_i32()
-            color(r, if g.blood >= price(g, item) { 0x513043u32 } else { 0x342c35u32 })
-            box_at(r, 104, top, 512, 32)
-            color(r, 0xffe5b5)
-            label(r, 116, top + 10, 2, "${i + 1}  ${upgrade_name(item)} ${g.upgrades[item] + 1}   ${upgrade_note(item)}   ${price(g, item)} BLOOD")
-        }
-        color(r, 0xdbbbac)
-        label(r, 108, 310, 2, "SAVE BLOOD / SPACE OR TAP HERE")
-        label(r, 108, 334, 2, "THORN 2 + BRANCH 2 = BRIAR CHAIN")
-        label(r, 108, 350, 2, "CINDER 2 + BELL 2 = ASH VESPERS")
-    } else {
-        label(r, 108, 150, 5, if g.mode == .Won { "THE CRUSADE FELL" } else if g.mode == .Over { "THE KEEP FELL" } else { "VESPER KEEP" })
-        color(r, 0xe7e0c8)
-        label(r, 108, 209, 2, "YOU ARE THE FINAL BOSS OF VESPER KEEP")
-        label(r, 108, 235, 2, "BREAK THE CRUSADE BEFORE IT TAKES YOUR THRONE")
-        color(r, 0xffd080)
-        label(r, 108, 299, 3, if g.mode == .Over { "ENTER OR CLICK TO RESTART" } else { "ENTER OR TAP TO DEFEND" })
-    }
-}
-
 // Five rows of three monochrome pixels per glyph.
 fn glyph(ch: u8) -> u32 {
     match ch {
@@ -162,82 +74,78 @@ fn glyph(ch: u8) -> u32 {
     }
 }
 
-fn moving_art(r: Renderer, g: Game) needs { Sdl } {
-    // The sovereign rises above the throne as the crusade advances.
-    if g.mode == .Live || g.mode == .Upgrade {
-        let wing: i32 = if g.fury > 0 { 36 } else if g.wave >= 73 { 24 } else if g.wave >= 37 { 15 } else { 8 }
-        for side in 0..2i32 {
-            let sign: i32 = if side == 0 { -1 } else { 1 }
-            color(r, if g.fury > 0 { 0xbd505bu32 } else { 0x573049u32 })
-            for k in 0..wing {
-                line(r, 360 + sign * (4 + k), 232 - k / 2, 360 + sign * (4 + k), 244 - k / 2 - k % 5)
+fn power_name(i: u64) -> str {
+    match i { 0 => "IRON EDGE", 1 => "SWEEP", 2 => "SPIKE HILT", 3 => "WITCHSPARK", 4 => "CHAIN RUNE", 5 => "OSSUARY NOVA", 6 => "QUICK HANDS", 7 => "WINDSTEP", 8 => "SHOCK RING", 9 => "MARROW HARVEST", 10 => "BONE WARD", _ => "DEATHBLOW" }
+}
+fn skeleton_art(r: Renderer, x: i32, y: i32, stride: i32) needs { Sdl } {
+    color(r, 0xb8b8a5)
+    box_at(r, x - 3, y - 9, 7, 6)
+    line(r, x, y - 3, x, y + 4)
+    line(r, x - 3, y - 1, x + 3, y - 1)
+    line(r, x - 2, y + 1, x + 2, y + 1)
+    line(r, x, y + 3, x - 3, y + 7 + stride)
+    line(r, x, y + 3, x + 3, y + 7 - stride)
+    color(r, 0x232a2a)
+    box_at(r, x - 2, y - 7, 2, 2)
+    box_at(r, x + 1, y - 7, 2, 2)
+}
+fn field(r: Renderer, g: Game) needs { Sdl } {
+    for i in 0..FRONTS {
+        if g.fronts[i] == 0 { continue }
+        let angle = i.to_f64() * 0.19634954
+        let p = edge(g, i)
+        let rows = (g.fronts[i] + 3124) / 3125
+        for j in 0..rows {
+            let side = (if j % 2 == 0 { 1.0 } else { -1.0 }) * (3 + j).to_f64()
+            let x = 360 + (p.x + angle.cos() * (j * 19).to_f64() - angle.sin() * side).to_i32()
+            let y = 240 + (p.y + angle.sin() * (j * 15).to_f64() + angle.cos() * side).to_i32()
+            skeleton(r, x, y, ((g.ticks / 14 + i + j) % 3).to_i32() - 1)
+        }
+    }
+    let x = 360 + g.player.x.to_i32()
+    let y = 240 + g.player.y.to_i32()
+    color(r, 0x162128)
+    for k in 0..16i32 { line(r, x - k / 2, y - 10 + k, x + k / 2, y - 10 + k) }
+    color(r, 0xe8b968)
+    box_at(r, x - 4, y - 7, 8, 3)
+    line(r, x + 6, y + 4, x + 16, y - 9)
+    if g.flash > 0 {
+        let p = edge(g, g.aim)
+        let tx = 360 + p.x.to_i32()
+        let ty = 240 + p.y.to_i32()
+        if g.phase == 2 {
+            color(r, 0xeeb491)
+            let radius = (15 - g.flash).to_f64() * 11.0
+            for j in 0..24u64 {
+                let a = j.to_f64() * 0.2617994
+                let b = a + 0.2617994
+                line(r, x + (a.cos() * radius).to_i32(), y + (a.sin() * radius).to_i32(), x + (b.cos() * radius).to_i32(), y + (b.sin() * radius).to_i32())
             }
-        }
-        color(r, 0x22182c)
-        for k in 0..16i32 { line(r, 359 - k / 3, 227 + k, 361 + k / 3, 227 + k) }
-        color(r, 0xe7bc76)
-        line(r, 356, 228, 353, 222)
-        line(r, 364, 228, 367, 222)
-        box_at(r, 357, 229, 2, 2)
-        box_at(r, 362, 229, 2, 2)
-    }
-    if g.upgrades[7] > 0 {
-        let angle = (g.ticks % 628).to_f64() / 100.0
-        let x = 360 + (angle.cos() * 60.0).to_i32()
-        let y = 240 + (angle.sin() * 40.0).to_i32()
-        color(r, 0xe2d6b5)
-        box_at(r, x - 3, y - 6, 7, 6)
-        line(r, x, y, x, y + 6)
-        line(r, x - 4, y + 1, x + 4, y + 1)
-        color(r, 0x332638)
-        box_at(r, x - 2, y - 4, 2, 2)
-        box_at(r, x + 1, y - 4, 2, 2)
-    }
-    for e in g.enemies {
-        let p = screen(e.pos, g.player)
-        let x = p.x.to_i32()
-        let y = p.y.to_i32()
-        // Hood, cloak folds, mask and glowing eyes keep both enemy classes readable.
-        color(r, 0x211724)
-        box_at(r, x - 7, y + 7, 15, 3)
-        let width: i32 = if e.runner { 7 } else { 10 }
-        for row in 0..18i32 {
-            let span = 2 + row * width / 18
-            color(r, if e.runner { 0x785b70u32 } else { 0x794256u32 })
-            line(r, x - span, y - 10 + row, x + span, y - 10 + row)
-        }
-        if e.role > 0 {
-            color(r, if e.role == 1 { 0x9bbeeeu32 } else if e.role == 2 { 0x97f3b0u32 } else { 0xffbb68u32 })
-            box_at(r, x - 6, y - 14, 12, 3)
-        }
-        color(r, 0x261c31)
-        box_at(r, x - 4, y - 6, 9, 7)
-        line(r, x, y + 1, x - 3, y + 8)
-        color(r, if e.runner { 0xf4ca88u32 } else { 0xff9b9cu32 })
-        box_at(r, x - 3, y - 4, 2, 2)
-        box_at(r, x + 2, y - 4, 2, 2)
-        line(r, x - 4, y - 7, x, y - 11)
-    }
-    color(r, if chain(g) { 0xabf4ffu32 } else { 0xffd979u32 })
-    for shot in g.shots {
-        let p = screen(shot.pos, g.player)
-        line(r, (p.x - shot.velocity.x).to_i32(), (p.y - shot.velocity.y).to_i32(), p.x.to_i32(), p.y.to_i32())
-        box_at(r, p.x.to_i32() - 1, p.y.to_i32() - 1, 3, 3)
-    }
-    if g.arc_flash > 0 {
-        let a = screen(g.arc_from, g.player)
-        let b = screen(g.arc_to, g.player)
-        line(r, a.x.to_i32(), a.y.to_i32(), b.x.to_i32(), b.y.to_i32())
-    }
-    if g.pulse_flash > 0 {
-        color(r, if nova(g) { 0xff955eu32 } else { 0x96e2dcu32 })
-        let radius = pulse_radius(g) * (16 - g.pulse_flash).to_f64() / 15.0
-        let prev = Point { x: radius }
-        for n in 1..=32u64 {
-            let angle = n.to_f64() * 0.19634954
-            let next = Point { x: radius * angle.cos(), y: radius * angle.sin() }
-            line(r, 360 + prev.x.to_i32(), 240 + prev.y.to_i32(), 360 + next.x.to_i32(), 240 + next.y.to_i32())
-            prev = next
+        } else if g.phase == 1 {
+            color(r, 0x87eee2)
+            line(r, x, y, (x + tx) / 2 + 8, (y + ty) / 2 - 7)
+            line(r, (x + tx) / 2 + 8, (y + ty) / 2 - 7, tx, ty)
+        } else {
+            color(r, 0xfce2ab)
+            line(r, x, y, tx, ty)
         }
     }
+}
+fn paint(r: Renderer, g: Game) needs { Sdl } {
+    color(r, 0x1c2628)
+    let _ = Sdl.clear(r)
+    if g.mode == .Title { color(r, 0xf8ddab); label(r, 220, 180, 6, "BONEFALL"); label(r, 175, 255, 3, "ENTER TO FACE THE MILLION"); return }
+    field(r, g)
+    color(r, 0xffe3ab)
+    label(r, 12, 12, 2, "SLAIN ${g.kills}/1000000   BONES ${g.bones}")
+    if g.mode == .Won { label(r, 180, 220, 4, "THE MILLION HAVE FALLEN") }
+    if g.mode == .Forge {
+        color(r, 0x192127); box_at(r, 76, 52, 568, 380)
+        color(r, 0xfce2ab); label(r, 100, 72, 3, "BONE FORGE")
+        for i in 0..POWERS {
+            color(r, if g.selection == i { 0xffdc84u32 } else { 0xc7c4afu32 })
+            label(r, 100, 108 + 22 * i.to_i32(), 2, "${power_name(i)}  RANK ${g.ranks[i]}   ${cost(g, i)} BONES")
+        }
+        label(r, 100, 395, 2, "ARROWS SELECT   ENTER BUY   B CLOSE")
+    } else { label(r, 12, 454, 2, "WASD MOVE   SPACE DASH   B FORGE") }
 }

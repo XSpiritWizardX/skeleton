@@ -1,226 +1,126 @@
-// Browser platform adapter. Blood owns simulation, controls, menus and drawing.
+// Browser input, responsive menus and local storage. The Blood module owns
+// the horde ledger, combat, shop prices and the victory condition.
+const el = id => document.getElementById(id);
 const canvas = document.querySelector('canvas');
-const context = canvas.getContext('2d');
-const status = document.querySelector('#status');
-let instance;
-
-const saveKey = "vesper.campaign.v1";
-const decoder = new TextDecoder();
-const graphics = {
-  arena_hud: hud,
-  arena_campaign: campaign,
-  arena_store(address, length) {
-    try {
-      const bytes = new Uint8Array(instance.exports.memory.buffer, address >>> 0, Number(length));
-      const encoded = decoder.decode(bytes);
-      showArsenal(JSON.parse(encoded).upgrades);
-      localStorage.setItem(saveKey, encoded);
-    } catch { write('checkpoint', 'Saving is unavailable in this browser.'); }
-  },
-  arena_relic: relic,
-  SDL_SetRenderDrawColor(_, red, green, blue) {
-    context.fillStyle = context.strokeStyle = `rgb(${red},${green},${blue})`;
-    return 0;
-  },
-  SDL_RenderClear() {
-    context.clearRect(0, 0, canvas.width, canvas.height);
-    return 0;
-  },
-  SDL_RenderFillRect(_, address) {
-    const rect = new Int32Array(instance.exports.memory.buffer, address >>> 0, 4);
-    context.fillRect(rect[0], rect[1], rect[2], rect[3]);
-    return 0;
-  },
-  SDL_RenderDrawLine(_, x, y, endX, endY) {
-    context.beginPath();
-    context.moveTo(x + 0.5, y + 0.5);
-    context.lineTo(endX + 0.5, endY + 0.5);
-    context.stroke();
-    return 0;
-  }
-};
-
-async function launch() {
-  const response = await fetch('./arena.wasm');
-  if (!response.ok) throw Error('Game download failed');
-  ({ instance } = await WebAssembly.instantiate(await response.arrayBuffer(), { env: graphics }));
-  const api = instance.exports;
-  api.__wasm_call_ctors();
-  const game = api.arena_open();
-  if (!game) throw Error('Game initialization failed');
-  let restored = false;
-  try {
-    const saved = localStorage.getItem(saveKey);
-    if (saved && saved.length < 2000000) {
-      const data = new TextEncoder().encode(saved);
-      const ptr = Number(api.blood_alloc(data.length,16)) >>> 0;
-      if (ptr) {
-        new Uint8Array(api.memory.buffer,ptr,data.length).set(data);
-        restored = Boolean(api.arena_restore(game,ptr,data.length));
-        api.blood_free(ptr,data.length);
-        if(restored) showArsenal(JSON.parse(saved).upgrades);
-      }
-    }
-  } catch { write('checkpoint','Saving is unavailable in this browser.'); }
-  const persist = () => api.arena_snapshot(game);
-  window.addEventListener('pagehide',persist);
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)persist();});
-  const stamp = () => Math.trunc(performance.now()) >>> 0;
-  function action(code) {
-    api.arena_key(game, code, 1, 1, stamp());
-    api.arena_frame(game, 0);
-    persist();
-  }
-  byId('rush').onclick = () => action(21);
-  byId('form').onclick = () => action(9);
-  document.querySelectorAll('[data-mark]').forEach(b => b.onclick = () => action(64 + Number(b.dataset.mark)));
-  byId('launch').onclick = () => action(40);
-  byId('save').onclick = () => action(44);
-  byId('buy').onclick = () => {
-    if (selected !== null && !byId('buy').disabled) action(30 + selected);
-  };
-  window.addEventListener('keydown', event => {
-    if (event.repeat || /^(BUTTON|INPUT)$/.test(event.target.tagName)) return;
-    if (mode === 2 && /^Digit[123]$/.test(event.code)) select(Number(event.code.slice(-1)) - 1);
-    else if (mode === 2 && event.code === 'Space') action(44);
-    else if (event.code === 'Enter') {
-      if (mode === 2) byId('buy').click();
-      else if (mode === 0 || mode === 3) action(40);
-    } else return;
-    event.preventDefault();
-  });
-  if(!restored) showArsenal([]);
-  byId('launch').disabled = false;
-  let previous = performance.now();
-  let budget = 0, lastSave = performance.now();
-  function frame(now) {
-    budget += Math.min(96, Math.max(0, now - previous));
-    previous = now;
-    const steps = Math.floor(budget / 16);
-    budget -= steps * 16;
-    api.arena_frame(game, steps);
-    if (now-lastSave >= 10000) {persist();lastSave=now;}
-    requestAnimationFrame(frame);
-  }
-  api.arena_frame(game, 0);
-  status.hidden = true;
-  if(restored) write('checkpoint','Campaign resumed. Progress saves on this device.');
-  requestAnimationFrame(frame);
-}
-
-const byId = id => document.getElementById(id);
-const catalog = [
-  ['Thorn','Stronger bolts','✣'], ['Branch','Wider bolt spread','⟡'],
-  ['Cinder','More burn damage','✧'], ['Bell','Stronger area strike','♢'],
-  ['Lantern','Longer firing range','☼'], ['Vigil','Faster shots','✶'],
-  ['Stone','Repair and reinforce','⬡'],
-  ['Ossuary Guard','Summon a skeleton and scale damage by phase','☠'],['Frost Chains','Slow every hero approaching the throne','❄'],
-  ['Blood Thorns','Damage heroes on contact','✣'],['Silver Quill','Increase bolt velocity','➶'],
-  ['Grave Halo','Widen the bell strike','◉'],['Echo Chime','Reduce time between bell strikes','♢'],
-  ['Life Drain','Regenerate vitality; merge with Blood Thorns II','♥'],['War Horn','Draw raiders into the keep faster','⚑'],
-  ['Bone Armor','Extend protection after taking damage','⬡'],['Reaper','Bonus damage to wounded heroes','☾'],
-  ['Corpse Bloom','Fallen enemies explode; merges with Ash Vespers','✿']
+const screen = canvas.getContext('2d');
+let ctx = screen;
+const sprites = new Map();
+let pendingSprite;
+const fmt = new Intl.NumberFormat();
+const saveKey = 'bonefall.million.v1';
+const powers = [
+  ['Iron Edge','Each strike fells two additional skeletons.'],
+  ['Sweeping Blade','Cleave more skeletons across several formations.'],
+  ['Spike Hilt','Add another kill to every weapon strike.'],
+  ['Witchspark','Unlock an independent lightning attack.'],
+  ['Chain Rune','Make Witchspark hit harder and split across fronts.'],
+  ['Ossuary Nova','Unlock a repeating shockwave around you.'],
+  ['Quick Hands','Shorten your weapon and spell cooldowns.'],
+  ['Windstep','Move faster and recover your swing sooner.'],
+  ['Shock Ring','Expand the number of skeletons caught by Nova.'],
+  ['Marrow Harvest','Earn extra bones for every ten kills.'],
+  ['Bone Ward','Recover faster when trapped against a formation.'],
+  ['Deathblow','Land double-strength strikes at shorter intervals.']
 ];
-let mode = -1, selected = null, balance = 0;
-const offers = [];
-const buttons = catalog.slice(0, 3).map((_, slot) => {
-  const button = document.createElement('button');
-  button.className = 'choice';
-  button.onclick = () => select(slot);
-  byId('choices').append(button);
-  return button;
-});
-function select(slot) {
-  if (mode !== 2 || !offers[slot] || buttons[slot].disabled) return;
-  selected = slot;
-  buttons.forEach((button, i) => button.setAttribute('aria-pressed', String(slot === i)));
-  byId('buy').disabled = false;
-  byId('buy').textContent = 'Offer ' + offers[slot].cost + ' blood for ' + catalog[offers[slot].item][0];
+const groups = [[0,1,2,11],[3,4,5,8],[6,7,9,10]];
+let api, game, mode=-1, bones=0, tab=0, chosen=null, activePointer=null;
+const ranks=Array(12).fill(0), prices=Array(12).fill(0);
+const text=(id,value)=>{if(el(id).textContent!==value)el(id).textContent=value};
+function drawMenu(){
+  document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.tab)===tab)));
+  const items=groups[tab].map(id=>{
+    const button=document.createElement('button');button.className='choice';
+    button.disabled=ranks[id]>=16||bones<prices[id];
+    button.setAttribute('aria-pressed',String(chosen===id));
+    const title=document.createElement('strong'),desc=document.createElement('small'),body=document.createElement('span'),cost=document.createElement('b');
+    title.textContent=powers[id][0]+' · '+ranks[id]+'/16';desc.textContent=powers[id][1];
+    cost.className='cost';cost.textContent=ranks[id]>=16?'Max':fmt.format(prices[id])+' bones';
+    body.append(title,desc);button.append(body,cost);
+    button.onclick=()=>{chosen=id;drawMenu();el('buy').focus({preventScroll:true})};
+    return button;
+  });
+  el('choices').replaceChildren(...items);
+  el('buy').disabled=chosen===null||bones<prices[chosen]||ranks[chosen]>=16;
+  text('buy',chosen===null?'Select an upgrade':'Forge '+powers[chosen][0]+' · '+fmt.format(prices[chosen])+' bones');
 }
-function write(id, value) {
-  const el = byId(id);
-  if (el.textContent !== value) el.textContent = value;
-}
-function hud(next, wave, hp, maxHp, blood, xp, cost, kills, hit, chain, nova) {
-  if (next !== mode) {
-    mode = next;
-    const cover = mode === 0 || mode === 3 || mode === 4;
-    byId('cover').hidden = !cover;
-    byId('siege').hidden = cover;
-    byId('shop').hidden = mode !== 2;
-    byId('siege').inert = mode === 2;
-    if (mode === 2) {
-      selected = null; offers.length = 0;
-      byId('buy').disabled = true;
-      write('buy', 'Choose a relic');
-      buttons.forEach(b => b.setAttribute('aria-pressed','false'));
-      byId('shop').scrollTop = 0;
-    }
-    if (mode === 4) {
-      write('title','The throne endures');
-      write('premise','The final hero party has fallen. You defeated ' + kills + ' challengers and broke the Last Crusade.');
-      byId('launch').hidden = true;
-    }
-    if (mode === 3) {
-      write('title','Your form was broken');
-      write('premise','Your blood, relics, and raid progress endure. Rise again on raid ' + wave + '.');
-      write('launch','Rise again →');
+let dirty=false;
+function hud(next,kills,wallet,ticks,dash,last){
+  if(mode!==next){
+    mode=next;
+    el('cover').hidden=mode!==0&&mode!==3;
+    el('battle').hidden=mode===0||mode===3;
+    el('shop').hidden=mode!==2;el('battle').inert=mode===2;
+    if(mode===2){chosen=null;dirty=true;el('shop').scrollTop=0}
+    if(mode===3){
+      text('title','The last bone falls.');
+      text('premise','All 1,000,000 skeletons are gone. You cleared the siege in '+Math.floor(ticks*.016/60)+' minutes of combat.');
+      el('launch').hidden=true;
     }
   }
-  currentWave = wave;
-  balance = blood;
-  write('wave','Raid ' + wave + ' / 108'); write('hp',hp + ' / ' + maxHp);
-  write('xp',xp + ' / ' + cost); write('balance',String(blood)); write('purse',blood + ' blood');
-  for (const [id,v,max] of [['health',hp,maxHp],['altar',xp,cost]]) {
-    const meter = byId(id);
-    if (meter.max !== max) meter.max = max;
-    if (meter.value !== v) meter.value = v;
+  if(bones!==wallet){dirty=true;bones=wallet}
+  text('purse',fmt.format(wallet)+' bones');text('wallet',fmt.format(wallet));
+  text('remaining',fmt.format(1000000-kills));text('slain',fmt.format(kills)+' slain');
+  if(el('completion').value!==kills)el('completion').value=kills;
+  text('clock',Math.floor(ticks*.016/60)+'m · Last strike '+fmt.format(last));
+  el('dash').disabled=dash>0;text('dash',dash?'Dash · '+Math.ceil(dash*.016)+'s':'Dash');
+}
+const ground=document.createElement('canvas');ground.width=720;ground.height=480;
+const stone=ground.getContext('2d');
+for(let i=0;i<1800;i++){const x=(i*421+(i*i)%701)%720,y=(i*239+(i*i)%463)%480;stone.fillStyle=i%3?'#9abcaa12':'#05090d35';stone.fillRect(x,y,2+i%4,1)}
+for(const radius of [42,48,98,175,181]){stone.beginPath();stone.strokeStyle='#d5b37f26';stone.ellipse(360,240,radius*1.3,radius,0,0,Math.PI*2);stone.stroke()}
+const imports={
+  arena_begin_sprite(x,y,stride) {
+    const known=sprites.get(stride);
+    if(known){screen.drawImage(known,x-8,y-12);return 0}
+    const sprite=document.createElement('canvas');sprite.width=18;sprite.height=24;
+    pendingSprite={x,y,stride,sprite};ctx=sprite.getContext('2d');return 1;
+  },
+  arena_end_sprite() {
+    const {x,y,stride,sprite}=pendingSprite;
+    sprites.set(stride,sprite);ctx=screen;ctx.drawImage(sprite,x-8,y-12);
+  },
+  arena_hud:hud,arena_power:(id,rank,price)=>{if(ranks[id]!==rank||prices[id]!==price)dirty=true;ranks[id]=rank;prices[id]=price},
+  arena_store:(ptr,size)=>{try{localStorage.setItem(saveKey,new TextDecoder().decode(new Uint8Array(api.memory.buffer,Number(ptr),Number(size))))}catch{text('saved','Saving is unavailable in this browser.');}},
+  SDL_SetRenderDrawColor:(_,r,g,b)=>{ctx.fillStyle=ctx.strokeStyle=`rgb(${r},${g},${b})`;return 0},
+  SDL_RenderClear:()=>{ctx.clearRect(0,0,720,480);ctx.drawImage(ground,0,0);return 0},
+  SDL_RenderFillRect:(_,ptr)=>{const v=new Int32Array(api.memory.buffer,Number(ptr),4);ctx.fillRect(v[0],v[1],v[2],v[3]);return 0},
+  SDL_RenderDrawLine:(_,x,y,xx,yy)=>{ctx.beginPath();ctx.moveTo(x+.5,y+.5);ctx.lineTo(xx+.5,yy+.5);ctx.stroke();return 0}
+};
+async function launch(){
+  const response=await fetch('arena.wasm');if(!response.ok)throw Error('Game download failed');
+  api=(await WebAssembly.instantiate(await response.arrayBuffer(),{env:imports})).instance.exports;
+  api.__wasm_call_ctors();game=api.arena_open();
+  try{
+    const saved=localStorage.getItem(saveKey);
+    if(saved&&saved.length<100000){const bytes=new TextEncoder().encode(saved),ptr=api.blood_alloc(bytes.length,16);
+      if(ptr){new Uint8Array(api.memory.buffer,ptr,bytes.length).set(bytes);api.arena_restore(game,ptr,bytes.length);api.blood_free(ptr,bytes.length)}}
+  }catch{text('saved','Saving is unavailable in this browser.')}
+  function paint(steps){api.arena_frame(game,steps);if(mode===2&&dirty){dirty=false;drawMenu()}}
+  const save=()=>api.arena_snapshot(game);
+  function command(code){api.arena_key(game,code,1,1);api.arena_key(game,code,0,0);paint(0);save()}
+  el('launch').onclick=()=>command(40);el('forge').onclick=()=>command(5);el('back').onclick=()=>command(5);el('dash').onclick=()=>command(44);
+  el('buy').onclick=()=>{if(chosen!==null&&api.arena_buy(game,chosen)){chosen=null;dirty=true;paint(0);save()}};
+  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=Number(b.dataset.tab);chosen=null;drawMenu()});
+  const keys={KeyA:4,KeyD:7,KeyW:26,KeyS:22,ArrowLeft:80,ArrowRight:79,ArrowUp:82,ArrowDown:81};
+  const held=new Set();
+  function key(e,down){
+    if(keys[e.code]&&mode===1){e.preventDefault();const code=keys[e.code];if(down)held.add(code);else held.delete(code);api.arena_key(game,code,+down,+!e.repeat);return}
+    if(!down||e.repeat)return;
+    if(e.code==='KeyB'&&(mode===1||mode===2)){e.preventDefault();command(5)}
+    else if(e.code==='Escape'&&mode===2){command(5)}
+    else if(e.code==='Space'&&mode===1&&e.target.tagName!=='BUTTON'){e.preventDefault();command(44)}
+    else if(e.code==='Enter'&&mode===0&&e.target.tagName!=='BUTTON'){command(40)}
   }
-  document.querySelector('.field').classList.toggle('hit',Boolean(hit));
-  byId('merges').hidden = !(chain || nova);
-  write('merges',[chain && 'Briar Chain',nova && 'Ash Vespers'].filter(Boolean).join(' · '));
+  window.addEventListener('keydown',e=>key(e,true));window.addEventListener('keyup',e=>key(e,false));
+  function point(e,down){const rect=canvas.getBoundingClientRect();api.arena_point(game,(e.clientX-rect.left)*720/rect.width,(e.clientY-rect.top)*480/rect.height,+down)}
+  canvas.onpointerdown=e=>{if(mode===1&&activePointer===null){activePointer=e.pointerId;canvas.setPointerCapture(e.pointerId);point(e,true)}};
+  canvas.onpointermove=e=>{if(e.pointerId===activePointer)point(e,true)};
+  canvas.onlostpointercapture=()=>{activePointer=null;api.arena_point(game,0,0,0)};
+  window.addEventListener('blur',()=>{for(const code of held)api.arena_key(game,code,0,0);held.clear();api.arena_point(game,0,0,0)});
+  window.addEventListener('pagehide',save);document.addEventListener('visibilitychange',()=>{if(document.hidden)save()});
+  let last=performance.now(),bank=0,lastSave=last;
+  function frame(now){bank+=Math.max(0,Math.min(96,now-last));last=now;const steps=Math.floor(bank/16);bank-=steps*16;
+    const previous=mode;paint(steps);if((mode===3&&previous!==mode)||now-lastSave>10000){save();lastSave=now}requestAnimationFrame(frame)}
+  paint(0);el('launch').disabled=false;el('status').hidden=true;requestAnimationFrame(frame);
 }
-function showArsenal(ranks) {
-  const entries=ranks.flatMap((rank,i)=>rank>0?[catalog[i][0]+' · Rank '+rank]:[]);
-  const list=byId('arsenal');
-  list.replaceChildren(...(entries.length?entries:['Earn your first relic after five kills.']).map(text=>{
-    const li=document.createElement('li');li.textContent=text;return li;
-  }));
-}
-let currentWave = 1;
-function campaign(mark, recovery, fury, rushed, ticks, shield, healer, executioner) {
-  const w=currentWave;
-  const minutes=Math.floor(ticks*0.016/60);
-  write('elapsed','Campaign time · '+Math.floor(minutes/60)+'h '+minutes%60+'m');
-  write('act',w<37?'I · The Awakening':w<73?'II · The Siege':'III · The Last Crusade');
-  write('objective',w===108?'The last party stands before your throne. Mark a champion to focus your bolts.':
-    w<37?'Hunters enter the crypt. Harvest blood and grow your arsenal.':w<73?'Shieldbearers and healers now march together.':'Executioners join the crusade. Your final form is awake.');
-  byId('rush').disabled=Boolean(rushed)||w===108;
-  write('rush',rushed?'Raid accelerated':'Summon the raid early');
-  byId('form').hidden=w<73;
-  byId('form').disabled=recovery>0;
-  write('form',fury?'Final form active':recovery?'Final form · '+Math.ceil(recovery*.016)+'s':'Unleash final form');
-  byId('party').hidden=w!==108;
-  if(w===108){
-    const hp=[shield,healer,executioner],names=['Garran · Shield','Iona · Healer','Vey · Executioner'];
-    document.querySelectorAll('[data-mark]').forEach((b,i)=>{
-      const label=names[i]+' · '+Math.max(0,hp[i])+' HP';
-      if(b.textContent!==label)b.textContent=label;
-      b.setAttribute('aria-pressed',String(mark===i+1));
-      b.disabled=hp[i]<=0;
-    });
-  }
-}
-function relic(slot,item,rank,cost) {
-  const old = offers[slot], button = buttons[slot];
-  button.disabled = cost > balance;
-  if (old && old.item === item && old.rank === rank && old.cost === cost) return;
-  offers[slot] = {item,rank,cost};
-  const [name,desc,icon] = catalog[item];
-  button.innerHTML = '<span class="sigil" aria-hidden="true">' + icon + '</span><span><strong>' + name + ' · ' + rank +
-    '</strong><small>' + desc + '</small></span><b class="cost">' + cost + ' blood</b>';
-}
-launch().catch(error => {
-  console.error(error);
-  status.textContent = 'Vesper Keep could not start. Reload to try again.';
-});
+launch().catch(error=>{console.error(error);text('status','Unable to load Bonefall. Reload to try again.')});

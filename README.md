@@ -1,45 +1,30 @@
-# Vesper Keep
+# Bonefall
 
-You are the final boss of a Gothic keep. Hold the throne through 108 raids, spend fallen heroes’ blood on 18 repeatable powers, and defeat the shieldbearer Garran, the healer Iona, and the executioner Vey. Killing all three wins the campaign.
+A survivor starts with a worn blade in the middle of a fixed army of **1,000,000 skeletons**. Weapons attack automatically, the bone forge trades kills for permanent upgrade ranks, and you win when the last skeleton falls. The game stores 32 formations of 31,250 skeletons each. Ranks of animated skeletons show the formation fronts and thin as their reserves run out. Combat debits actual survivors and caps rewards on the last hit.
 
-Raids 1–36 cover the Awakening. The Siege begins on raid 37 with shieldbearers and healers. On raid 73 the Last Crusade introduces executioners and unlocks your final form: triple bolt damage for 10 seconds, with a 40-second cooldown. Summoning a raid early accelerates reinforcements for that raid. War Horn ranks permanently shorten spawn intervals.
+## Play
 
-Two-seed full-combat simulations at the production 16 ms tick took 2h36m–2h38m using first-slot purchases. Prioritizing damage, firing speed and the War Horn and summoning early cleared in 2h01m–2h07m. These timings exclude time in upgrade menus. Defeat preserves your powers, blood and progress through the current raid. The web build saves locally every ten seconds, after actions, and when leaving the page. Reopening the same browser resumes the fight.
+- Move with WASD, arrow keys, or drag on the battlefield. Space or the Dash button gives a short burst of speed while moving.
+- Open the forge with B or the Bone forge button. Combat pauses while shopping. Choose a category, select an upgrade, and confirm its price. The first Iron Edge costs four bones.
+- There are 12 upgrades with 16 ranks each. Combine faster swings, multi-target steel, chain lightning, shockwaves and marrow harvesting. Each purchase doubles the next price of that upgrade.
+- The browser saves purchases, position and the remaining formation counts on this device. The Bonefall save uses its own storage key.
+- The completion clock measures combat time. Time in the forge or with the game closed does not advance it.
 
-## Run on Linux
+## Implementation
 
-Install Blood 0.0.26, Clang 16 or newer, and the SDL2 development library (2.0.18 or newer). On Ubuntu 24.04, the development packages are available with `sudo apt install clang libsdl2-dev`. A graphical session is required to see the game window. On Windows with WSL2, run it in a Linux distribution with WSLg enabled.
+Combat, movement, purchasing, rendering instructions and the horde ledger are written in Blood. The browser runs the compiled module in `site/arena.wasm`. Its JavaScript adapter handles input, Canvas 2D, mobile menus, caching Blood-drawn skeleton sprites and local storage. Render publishes `site/` from main.
 
-From the repository root:
-
-```sh
-blood run
-```
-
-Press Enter or tap to defend. In the browser reliquary, tap a relic to select it, then confirm its blood price using the separate offering button. In the native build, use 1–3 or click the relic. Space or the save row banks your blood. Click or press Enter to rise after defeat. In the native build, R summons reinforcements early, F activates the final form and F8–F10 mark final-party targets.
-
-## Relic combinations
-
-Thorn II and Branch II awaken Briar Chain, allowing a bolt to jump to another enemy. Cinder II and Bell II awaken Ash Vespers, expanding the chapel bell’s radius and tripling its damage. Lantern extends firing range, Vigil increases firing rate, and Stone repairs and reinforces the keep.
-
-## Source and tests
-
-The game simulation lives in `game.blood`. Input and the fixed-step loop live in `loop.blood`. The camera, pixel font, menus, and arena rendering live in `render.blood`. The native entry point and SDL2 declarations are in `main.blood`. SDL2 provides the platform window, input events, and drawing primitives.
+For the native build, install Blood 0.0.26, Clang 16+ and SDL2 development libraries. Run these commands from the repository root:
 
 ```sh
 blood check
 blood test
+blood run
 ```
 
-## Browser version
-
-Render serves the `site/` directory as a static site. The committed WebAssembly module is compiled from the same Blood game, control and rendering sources used by the native build. The browser adapter connects keyboard and pointer events and implements four drawing primitives with Canvas 2D.
-
-After changing Blood source, rebuild with Blood 0.0.26, Clang 19 and wasm-ld 19 on PATH (or set `BLOOD_CC` and `BLOOD_WASM_LD`):
+In the desktop forge, use up/down to select and Enter to buy. To rebuild the web version, install wasm-ld and run:
 
 ```sh
 sh browser/build.sh
 python3 -m http.server 8000 --directory site
 ```
-
-Open http://localhost:8000 and commit the rebuilt `site/arena.wasm` before deploying.

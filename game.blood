@@ -1,239 +1,132 @@
 namespace arena
 
+const TOTAL: u64 = 1000000
+const FRONTS: u64 = 32
+const POWERS: u64 = 12
+@derive(Copy, Eq, std.Json)
+enum Mode { Title, Live, Forge, Won }
 @derive(Copy, std.Json)
 struct Point { x: f64 = 0.0, y: f64 = 0.0 }
-@derive(Copy, std.Json)
-struct Enemy { pos: Point, hp: i64, runner: bool, role: u64 = 0, limit: i64 = 1 }
-@derive(Copy, std.Json)
-struct Shot { pos: Point, velocity: Point, life: i32 = 82 }
-@derive(Copy, Eq, std.Json)
-enum Mode { Title, Live, Upgrade, Over, Won }
 
 @derive(std.Json)
 struct Game {
-    mode: Mode = .Title, player: Point = Point {}, hp: i64 = 6, max_hp: i64 = 6,
-    wave: u64 = 1, remaining: u64 = 10, kills: u64 = 0, blood: u64 = 0, xp: u64 = 0, level: u64 = 0,
-    upgrades: Vec<u64> = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], offers: Vec<u64> = [0, 1, 2],
-    enemies: Vec<Enemy> = [], shots: Vec<Shot> = [],
-    ticks: u64 = 0, rushed: bool = false, mark: u64 = 2, fury: u64 = 0, cooldown: u64 = 0,
-    rng: u64 = 1, spawn_timer: i32 = 0, fire_timer: i32 = 0, immunity: i32 = 0,
-    pulse_timer: i32 = 0, pulse_flash: i32 = 0, arc_flash: i32 = 0,
-    arc_from: Point = Point {}, arc_to: Point = Point {}
+    mode: Mode = .Title, kills: u64 = 0, bones: u64 = 0, ticks: u64 = 0,
+    ranks: Vec<u64> = [], fronts: Vec<u64> = [], player: Point = Point {},
+    aim: u64 = 0, swing: u64 = 0, phase: u64 = 0, flash: u64 = 0,
+    steel: u64 = 60, arc: u64 = 100, nova: u64 = 180, dash: u64 = 0,
+    fatigue: u64 = 0, last: u64 = 0, selection: u64 = 0
 }
-
-fn upgrade_cost(g: Game) -> u64 { if g.level < 10 { 5 + 3 * g.level } else { 35 + g.wave / 4 } }
-fn chain(g: Game) -> bool { g.upgrades[0] >= 2 && g.upgrades[1] >= 2 }
-fn nova(g: Game) -> bool { g.upgrades[2] >= 2 && g.upgrades[3] >= 2 }
-fn pulse_radius(g: Game) -> f64 { (if nova(g) { 160.0 } else { 88.0 }) + 8.0 * g.upgrades[11].to_f64() }
-
-fn random(mut g: Game, limit: u64) -> u64 {
-    g.rng = (g.rng * 1664525 + 1013904223) % 4294967296
-    (g.rng / 256) % limit
+fn start(mut g: Game) {
+    g = Game { mode: .Live }
+    for _ in 0..POWERS { g.ranks.push(0) }
+    for _ in 0..FRONTS { g.fronts.push(TOTAL / FRONTS) }
 }
-
-fn offer(mut g: Game) {
-    let pool: [u64; 18] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
-    let available: u64 = if g.level <= 1 { 7 } else { 18 }
-    for i in 0..3u64 {
-        let j = i + random(mut g, available - i)
-        let value = pool[j]
-        pool[j] = pool[i]
-        g.offers[i] = value
-    }
-    g.mode = .Upgrade
+fn cost(g: Game, id: u64) -> u64 {
+    let base: [u64; 12] = [4, 8, 24, 16, 40, 64, 12, 36, 80, 48, 70, 100]
+    base[id] << g.ranks[id].to_u32()
 }
-
-fn price(g: Game, item: u64) -> u64 {
-    4 + item % 7 + 4 * g.upgrades[item]
+fn buy(mut g: Game, id: u64) -> bool {
+    if g.mode != .Forge || id >= POWERS || g.ranks[id] >= 16 { return false }
+    let payment = cost(g, id)
+    if g.bones < payment { return false }
+    g.bones -= payment
+    g.ranks[id] += 1
+    true
 }
-
-fn choose(mut g: Game, slot: u64) {
-    if g.mode != .Upgrade || slot >= 3 { return }
-    let item = g.offers[slot]
-    let cost = price(g, item)
-    if g.blood < cost { return }
-    g.blood -= cost
-    g.upgrades[item] += 1
-    if item == 6 {
-        g.max_hp += 2
-        g.hp += 4
-        if g.hp > g.max_hp { g.hp = g.max_hp }
-    }
-    g.mode = .Live
+fn valid(g: Game) -> bool {
+    if g.mode == .Title || g.fronts.len() != FRONTS || g.ranks.len() != POWERS || g.kills > TOTAL || g.aim >= FRONTS || g.selection >= POWERS { return false }
+    let remaining: u64 = 0
+    for n in g.fronts { if n > TOTAL / FRONTS { return false }; remaining += n }
+    for n in g.ranks { if n > 16 { return false } }
+    remaining + g.kills == TOTAL && (g.mode == .Won) == (g.kills == TOTAL)
 }
-
-fn delta(a: Point, b: Point) -> Point { Point { x: b.x - a.x, y: b.y - a.y } }
-fn squared(p: Point) -> f64 { p.x * p.x + p.y * p.y }
-fn plus(p: Point, v: Point) -> Point { Point { x: p.x + v.x, y: p.y + v.y } }
-fn scaled(p: Point, k: f64) -> Point { Point { x: p.x * k, y: p.y * k } }
-fn unit(p: Point) -> Point {
-    let length = squared(p).sqrt()
-    if length <= 0.00001 { Point {} } else { scaled(p, 1.0 / length) }
+fn edge(g: Game, lane: u64) -> Point {
+    let angle = lane.to_f64() * 0.19634954
+    let advance = ((g.ticks / 3 + lane * 17) % 120).to_f64()
+    let radius = 118.0 - advance * 0.55
+    Point { x: angle.cos() * radius * 1.35, y: angle.sin() * radius }
 }
-
-fn spawn(mut g: Game) {
-    let side = random(mut g, 4)
-    let across = random(mut g, 601).to_f64() - 300.0
-    let offset = match side {
-        0 => Point { x: -375.0, y: across },
-        1 => Point { x: 375.0, y: across },
-        2 => Point { x: across, y: -250.0 },
-        _ => Point { x: across, y: 250.0 }
-    }
-    let runner = random(mut g, 4) == 0
-    let role: u64 = if g.wave == 108 { g.remaining } else if g.wave >= 37 && g.remaining % 11 == 0 { 2 } else if g.wave >= 73 && g.remaining % 7 == 0 { 3 } else if g.wave >= 37 && g.remaining % 5 == 0 { 1 } else { 0 }
-    let health = if g.wave == 108 { 1000 + role.to_i64() * 120 } else { 2 + (g.wave + 1).to_i64() / 2 + (if role == 1 { 8 } else { 0 }) }
-    g.enemies.push(Enemy { pos: plus(g.player, offset), hp: health, runner, role, limit: health })
-    g.remaining -= 1
-    let interval: u64 = if g.wave == 108 { 12 } else if g.wave <= 3 { 48 } else { 132 }
-    let haste = if g.upgrades[14] > 12 { 12u64 } else { g.upgrades[14] }
-    g.spawn_timer = (interval * 100 / (100 + haste * 2 + (if g.rushed { 22 } else { 0 }))).to_i32()
-}
-
-fn chase(mut g: Game) {
-    let ramp = if g.wave > 30 { 30u64 } else { g.wave }
-    let healing = false
-    for e in mut g.enemies {
-        if e.role == 2 && g.ticks % 180 == 0 { healing = true }
-        let direction = delta(e.pos, g.player)
-        let speed = if e.runner { 1.5 } else { 0.95 }
-        e.pos = plus(e.pos, scaled(unit(direction), (speed + 0.035 * ramp.to_f64()) / (1.0 + 0.07 * g.upgrades[8].to_f64())))
-        if squared(direction) < 250.0 && g.immunity == 0 {
-            g.hp -= if e.role == 3 { 3 } else { 1 }
-            e.hp -= 2 * g.upgrades[9].to_i64()
-            g.immunity = 48 + 8 * g.upgrades[15].to_i32()
+fn nearest(g: Game) -> u64 {
+    let best: u64 = 0
+    let closest = 1.0e20
+    for i in 0..FRONTS {
+        if g.fronts[i] > 0 {
+            let p = edge(g, i)
+            let dx = p.x - g.player.x
+            let dy = p.y - g.player.y
+            let dist = dx * dx + dy * dy
+            if dist < closest { closest = dist; best = i }
         }
     }
-    if healing {
-        for e in mut g.enemies { if e.hp > 0 && e.hp < e.limit { e.hp += 1 } }
-    }
+    best
 }
-
-fn fire(mut g: Game) {
-    let reach = 255.0 + 24.0 * g.upgrades[4].to_f64()
-    let nearest = reach * reach
-    let aim = Point {}
-    let marked = false
-    for e in g.enemies {
-        let d = delta(g.player, e.pos)
-        let preferred = g.wave == 108 && e.role == g.mark
-        if squared(d) < reach * reach && ((preferred && !marked) || (preferred == marked && squared(d) < nearest)) {
-            nearest = squared(d); aim = d; marked = preferred
+// A formation owns real, finite skeletons. Multiple attacks in a tick debit
+// the same ledger, including when the last formation has only one survivor.
+fn strike(mut g: Game, damage: u64, style: u64, targets: u64) {
+    if damage == 0 || g.kills == TOTAL { return }
+    let first = nearest(g)
+    let left = damage
+    let hits: u64 = 0
+    for n in 0..FRONTS {
+        let lane = (first + n * 7) % FRONTS
+        if g.fronts[lane] > 0 {
+            let slice = if hits + 1 < targets { (damage + targets - 1) / targets } else { left }
+            let take = if slice < left { slice } else { left }
+            let dead = if take < g.fronts[lane] { take } else { g.fronts[lane] }
+            g.fronts[lane] -= dead
+            left -= dead
+            hits += 1
+            if left == 0 { break }
         }
     }
-    if nearest == reach * reach { return }
-    let dir = unit(aim)
-    let extra = if g.upgrades[1] > 8 { 8u64 } else { g.upgrades[1] }
-    for i in 0..(1 + extra) {
-        // The first bolt always aims directly at the target.
-        let spread = ((i + 1) / 2).to_f64() * (if i % 2 == 0 { 0.14 } else { -0.14 })
-        let angle = Point { x: dir.x - spread * dir.y, y: dir.y + spread * dir.x }
-        g.shots.push(Shot { pos: g.player, velocity: scaled(unit(angle), 7.0 + 0.5 * g.upgrades[10].to_f64()) })
-    }
-    g.fire_timer = (120 / (5 + g.upgrades[5]) + 1).to_i32()
+    let dead = damage - left
+    let before = g.kills
+    g.kills += dead
+    g.bones += dead + (g.kills / 10 - before / 10) * g.ranks[9]
+    g.last = dead
+    g.aim = first
+    g.phase = style
+    g.flash = 14
+    if g.kills == TOTAL { g.mode = .Won }
 }
-
-fn projectiles(mut g: Game) {
-    let power = (2 + g.upgrades[0] + g.upgrades[2] + g.upgrades[7] * (1 + g.wave / 36)).to_i64() * (if g.fury > 0 { 3 } else { 1 })
-    let electric = chain(g)
-    for shot in mut g.shots {
-        shot.pos = plus(shot.pos, shot.velocity)
-        shot.life -= 1
-        for i in 0..g.enemies.len() {
-            if g.enemies[i].hp > 0 && squared(delta(shot.pos, g.enemies[i].pos)) < 160.0 {
-                g.enemies[i].hp -= (if g.enemies[i].role == 1 && power > 2 { power - 2 } else { power }) + (if g.enemies[i].hp * 3 < g.enemies[i].limit { g.upgrades[16].to_i64() * 3 } else { 0 })
-                shot.life = 0
-                if electric {
-                    let from = g.enemies[i].pos
-                    for j in 0..g.enemies.len() {
-                        if j != i && g.enemies[j].hp > 0 && squared(delta(from, g.enemies[j].pos)) < 12100.0 {
-                            g.enemies[j].hp -= (2 + g.upgrades[0]).to_i64()
-                            g.arc_from = from
-                            g.arc_to = g.enemies[j].pos
-                            g.arc_flash = 8
-                            break
-                        }
-                    }
-                }
-                break
-            }
-        }
-    }
-    let i = g.shots.len()
-    while i > 0 {
-        i -= 1
-        if g.shots[i].life <= 0 { let _ = g.shots.swap_remove(i) ?? Shot { pos: Point {}, velocity: Point {} } }
-    }
-}
-
-fn pulse(mut g: Game) {
-    let radius = pulse_radius(g)
-    let power = g.upgrades[3].to_i64() * (if nova(g) { 3 } else { 1 })
-    for e in mut g.enemies {
-        if squared(delta(g.player, e.pos)) <= radius * radius { e.hp -= power }
-    }
-    g.pulse_timer = (530 / (5 + g.upgrades[12])).to_i32() + 1
-    g.pulse_flash = 15
-}
-
-fn tick(mut g: Game) {
+fn tick(mut g: Game, movement: Point) {
     if g.mode != .Live { return }
     g.ticks += 1
-    if g.cooldown > 0 { g.cooldown -= 1 }
-    if g.fury > 0 { g.fury -= 1 }
-    if g.upgrades[13] > 0 && g.ticks % 625 == 0 && g.hp < g.max_hp { g.hp += 1 }
-    if g.immunity > 0 { g.immunity -= 1 }
-    if g.arc_flash > 0 { g.arc_flash -= 1 }
-    if g.pulse_flash > 0 { g.pulse_flash -= 1 }
-    if g.spawn_timer > 0 { g.spawn_timer -= 1 }
-    if g.fire_timer > 0 { g.fire_timer -= 1 }
-    if g.pulse_timer > 0 { g.pulse_timer -= 1 }
-    if g.remaining > 0 && g.spawn_timer == 0 && g.enemies.len() < 96 { spawn(mut g) }
-    chase(mut g)
-    if g.fire_timer == 0 { fire(mut g) }
-    // The ossuary guard intercepts the first intruder inside its orbit.
-    if g.upgrades[7] > 0 && g.ticks % 100 == 0 {
-        for e in mut g.enemies {
-            if squared(delta(g.player, e.pos)) < 32400.0 {
-                e.hp -= (2 + g.upgrades[7]).to_i64()
-                break
-            }
-        }
+    if g.flash > 0 { g.flash -= 1 }
+    if g.dash > 0 { g.dash -= 1 }
+    if g.fatigue > 0 { g.fatigue -= 1 }
+    let length = (movement.x * movement.x + movement.y * movement.y).sqrt()
+    if length > 0.01 {
+        let speed = (0.55 + 0.18 * g.ranks[7].to_f64()) * (if g.dash > 165 { 4.0 } else { 1.0 })
+        g.player.x += movement.x * speed / length
+        g.player.y += movement.y * speed / length
+        if g.player.x > 180.0 { g.player.x = 180.0 }
+        if g.player.x < -180.0 { g.player.x = -180.0 }
+        if g.player.y > 130.0 { g.player.y = 130.0 }
+        if g.player.y < -130.0 { g.player.y = -130.0 }
     }
-    projectiles(mut g)
-    if g.upgrades[3] > 0 && g.pulse_timer == 0 { pulse(mut g) }
-    let i = g.enemies.len()
-    while i > 0 {
-        i -= 1
-        if g.enemies[i].hp <= 0 {
-            let fallen = g.enemies[i].pos
-            if g.upgrades[17] > 0 {
-                let blast = g.upgrades[17].to_i64() * (if nova(g) { 3 } else { 1 })
-                for target in mut g.enemies {
-                    if squared(delta(fallen, target.pos)) < 8100.0 { target.hp -= blast }
-                }
-            }
-            if g.upgrades[13] >= 2 && g.upgrades[9] >= 2 && g.hp < g.max_hp { g.hp += 1 }
-            let _ = g.enemies.swap_remove(i) ?? Enemy { pos: Point {}, hp: 0, runner: false }
-            g.blood += 2 + g.wave / 5 + g.wave / 36
-            g.kills += 1
-            g.xp += 1
-        }
+    if g.ticks % 120 == 0 {
+        let p = edge(g, nearest(g))
+        let dx = p.x - g.player.x
+        let dy = p.y - g.player.y
+        if dx * dx + dy * dy < 360.0 { g.fatigue = 45 / (1 + g.ranks[10]) }
     }
-    if g.hp <= 0 { g.mode = .Over; return }
-    if g.remaining == 0 && g.enemies.len() == 0 {
-        if g.wave == 108 { g.mode = .Won; return }
-        g.wave += 1
-        g.rushed = false
-        g.remaining = raid_size(g.wave)
-        g.hp = g.max_hp
+    if g.steel > 0 { g.steel -= 1 }
+    if g.arc > 0 { g.arc -= 1 }
+    if g.nova > 0 { g.nova -= 1 }
+    if g.steel == 0 {
+        g.swing += 1
+        let crit = g.ranks[11] > 0 && g.swing % (19 - g.ranks[11]) == 0
+        let force = (1 + 2 * g.ranks[0] + g.ranks[1] + g.ranks[2]) * (if crit { 2 } else { 1 })
+        strike(mut g, force, 0, 1 + g.ranks[1])
+        g.steel = 112 * 12 / (12 + g.ranks[6] + g.ranks[7] / 2) + (if g.fatigue > 0 { 20 } else { 0 })
     }
-    let cost = upgrade_cost(g)
-    if g.xp >= cost {
-        g.xp -= cost
-        g.level += 1
-        offer(mut g)
+    if g.ranks[3] > 0 && g.arc == 0 {
+        strike(mut g, g.ranks[3] * (2 + g.ranks[4] / 3) + g.ranks[4], 1, 1 + g.ranks[4])
+        g.arc = 245 - 4 * g.ranks[6]
+    }
+    if g.ranks[5] > 0 && g.nova == 0 {
+        strike(mut g, g.ranks[5] * (4 + g.ranks[8] / 2) + g.ranks[8], 2, 3 + g.ranks[8])
+        g.nova = 370 - 5 * g.ranks[6]
     }
 }
-
-fn raid_size(wave: u64) -> u64 { if wave == 108 { 3 } else if wave < 4 { 6 + wave * 4 } else { 18 + wave / 2 } }

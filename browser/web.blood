@@ -6,9 +6,10 @@ struct Rect { x: i32, y: i32, w: i32, h: i32 }
 
 extern service Sdl {
     fn save(bytes: [u8]) = "arena_store"
-    fn campaign(mark: u32, recovery: u32, fury: u32, rushed: bool, ticks: u32, shield: i32, healer: i32, executioner: i32) = "arena_campaign"
-    fn hud(mode: i32, wave: u32, hp: i32, max_hp: i32, blood: u32, xp: u32, cost: u32, kills: u32, hit: bool, chain_on: bool, nova_on: bool) = "arena_hud"
-    fn relic(slot: u32, item: u32, rank: u32, cost: u32) = "arena_relic"
+    fn begin_sprite(x: i32, y: i32, stride: i32) -> bool = "arena_begin_sprite"
+    fn end_sprite() = "arena_end_sprite"
+    fn hud(mode: u32, kills: u32, bones: u32, ticks: u32, dash: u32, last: u32) = "arena_hud"
+    fn power(id: u32, rank: u32, price: u32) = "arena_power"
     fn color(r: Renderer, red: u8, green: u8, blue: u8, alpha: u8) -> i32 = "SDL_SetRenderDrawColor"
     fn clear(r: Renderer) -> i32 = "SDL_RenderClear"
     fn fill(r: Renderer, rect: Rect) -> i32 = "SDL_RenderFillRect"
@@ -19,39 +20,36 @@ struct Session { game: Game = Game {}, input: Input = Input {} }
 
 @export("arena_open") pub fn open() -> u64 { std.hot.box_new(Session {}) }
 
-@export("arena_key") pub fn key_event(handle: u64, code: i32, down: bool, fresh: bool, seed: u32) {
+@export("arena_key") pub fn key_event(handle: u64, code: i32, down: bool, fresh: bool) {
     let s = std.hot.box_take<Session>(handle)
-    key(mut s.game, code, down, fresh, seed)
+    key(mut s.game, mut s.input, code, down, fresh)
     std.hot.box_put(handle, move s)
 }
-
-@export("arena_point") pub fn pointer_event(handle: u64, x: f32, y: f32, down: bool, seed: u32) {
+@export("arena_point") pub fn pointer_event(handle: u64, x: f32, y: f32, down: bool) {
     let s = std.hot.box_take<Session>(handle)
-    point_input(mut s.game, mut s.input, x, y, down, seed)
+    point_input(mut s.game, mut s.input, x, y, down)
     std.hot.box_put(handle, move s)
 }
-
+@export("arena_buy") pub fn purchase(handle: u64, id: u32) -> bool {
+    let s = std.hot.box_take<Session>(handle)
+    let result = buy(mut s.game, id.to_u64())
+    std.hot.box_put(handle, move s)
+    result
+}
 @export("arena_frame") pub fn frame(handle: u64, steps: u32) needs { Sdl } {
     let s = std.hot.box_take<Session>(handle)
-    for _ in 0..steps { tick(mut s.game) }
+    for _ in 0..steps { tick(mut s.game, direction(s.input)) }
     let g = s.game
     let r = Renderer { raw: 1 }
     let _ = Sdl.clear(r)
-    moving_art(r, g)
-    let mode: i32 = match g.mode { .Title => 0, .Live => 1, .Upgrade => 2, .Over => 3, .Won => 4 }
-    Sdl.hud(mode, g.wave.to_u32(), g.hp.to_i32(), g.max_hp.to_i32(), g.blood.to_u32(), g.xp.to_u32(), upgrade_cost(g).to_u32(), g.kills.to_u32(), g.immunity > 0, chain(g), nova(g))
-    let party: [i32; 4] = [0, 0, 0, 0]
-    if g.wave == 108 { for e in g.enemies { party[e.role] = e.hp.to_i32() } }
-    Sdl.campaign(g.mark.to_u32(), g.cooldown.to_u32(), g.fury.to_u32(), g.rushed, g.ticks.to_u32(), party[1], party[2], party[3])
-    if g.mode == .Upgrade {
-        for i in 0..3u64 {
-            let item = g.offers[i]
-            Sdl.relic(i.to_u32(), item.to_u32(), (1 + g.upgrades[item]).to_u32(), price(g, item).to_u32())
-        }
+    if g.mode == .Live { field(r, g) }
+    let mode: u32 = match g.mode { .Title => 0, .Live => 1, .Forge => 2, .Won => 3 }
+    Sdl.hud(mode, g.kills.to_u32(), g.bones.to_u32(), g.ticks.to_u32(), g.dash.to_u32(), g.last.to_u32())
+    if g.mode == .Forge {
+        for i in 0..POWERS { Sdl.power(i.to_u32(), g.ranks[i].to_u32(), cost(g,i).to_u32()) }
     }
     std.hot.box_put(handle, move s)
 }
-
 @export("arena_snapshot") pub fn snapshot(handle: u64) needs { Sdl } {
     let s = std.hot.box_take<Session>(handle)
     if s.game.mode != .Title { Sdl.save(std.bytes.of_str(std.json.encode(s.game))) }
@@ -59,11 +57,16 @@ struct Session { game: Game = Game {}, input: Input = Input {} }
 }
 @export("arena_restore") pub fn restore(handle: u64, bytes: [u8]) -> bool {
     let g = std.json.decode_bytes<Game>(bytes) ?? Game {}
-    if g.upgrades.len() != 18 || g.offers.len() != 3 || g.wave < 1 || g.wave > 108 || g.mode == .Title || g.enemies.len() > 96 || g.mark < 1 || g.mark > 3 { return false }
-    for item in g.offers { if item >= 18 { return false } }
-    for e in g.enemies { if e.role > 3 { return false } }
+    if !valid(g) { return false }
     let s = std.hot.box_take<Session>(handle)
     s.game = move g
     std.hot.box_put(handle, move s)
     true
+}
+
+fn skeleton(r: Renderer, x: i32, y: i32, stride: i32) needs { Sdl } {
+    if Sdl.begin_sprite(x, y, stride) {
+        skeleton_art(r, 8, 12, stride)
+        Sdl.end_sprite()
+    }
 }

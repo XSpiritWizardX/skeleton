@@ -40,7 +40,7 @@ pub fn main() -> u8 {
     provide { Sdl } {
         if Sdl.init(32) != 0 { return 1 }
         defer Sdl.quit()
-        let .Some(w) = Sdl.window(c"Vesper Keep", 0x2fff0000, 0x2fff0000, 960, 640, 32) else { return 2 }
+        let .Some(w) = Sdl.window(c"Bonefall", 0x2fff0000, 0x2fff0000, 960, 640, 32) else { return 2 }
         defer Sdl.destroy_window(w)
         let .Some(r) = Sdl.renderer(w, -1, 0) else { return 3 }
         defer Sdl.destroy_renderer(r)
@@ -48,4 +48,8 @@ pub fn main() -> u8 {
         play(r)
         0
     }
+}
+
+fn skeleton(r: Renderer, x: i32, y: i32, stride: i32) needs { Sdl } {
+    skeleton_art(r, x, y, stride)
 }
