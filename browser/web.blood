@@ -1,0 +1,35 @@
+namespace arena
+@repr(transparent) @derive(Copy)
+struct Renderer { priv raw: u64 }
+@repr(C) @derive(Copy)
+struct Rect { x: i32, y: i32, w: i32, h: i32 }
+
+extern service Sdl {
+    fn color(r: Renderer, red: u8, green: u8, blue: u8, alpha: u8) -> i32 = "SDL_SetRenderDrawColor"
+    fn clear(r: Renderer) -> i32 = "SDL_RenderClear"
+    fn fill(r: Renderer, rect: Rect) -> i32 = "SDL_RenderFillRect"
+    fn line(r: Renderer, x: i32, y: i32, xx: i32, yy: i32) -> i32 = "SDL_RenderDrawLine"
+}
+
+struct Session { game: Game = Game {}, input: Input = Input {} }
+
+@export("arena_open") pub fn open() -> u64 { std.hot.box_new(Session {}) }
+
+@export("arena_key") pub fn key_event(handle: u64, code: i32, down: bool, fresh: bool, seed: u32) {
+    let s = std.hot.box_take<Session>(handle)
+    key(mut s.game, mut s.input, code, down, fresh, seed)
+    std.hot.box_put(handle, move s)
+}
+
+@export("arena_point") pub fn pointer_event(handle: u64, x: f32, y: f32, down: bool, seed: u32) {
+    let s = std.hot.box_take<Session>(handle)
+    point_input(mut s.game, mut s.input, x, y, down, seed)
+    std.hot.box_put(handle, move s)
+}
+
+@export("arena_frame") pub fn frame(handle: u64, steps: u32) needs { Sdl } {
+    let s = std.hot.box_take<Session>(handle)
+    for _ in 0..steps { tick(mut s.game, direction(s.input)) }
+    paint(Renderer { raw: 1 }, s.game)
+    std.hot.box_put(handle, move s)
+}

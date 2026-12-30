@@ -31,3 +31,16 @@ The game simulation lives in `game.blood`. Input and the fixed-step loop live in
 blood check
 blood test
 ```
+
+## Browser version
+
+Render serves the `site/` directory as a static site. The committed WebAssembly module is compiled from the same Blood game, control and rendering sources used by the native build. The browser adapter connects keyboard and pointer events and implements four drawing primitives with Canvas 2D.
+
+After changing Blood source, rebuild with Blood 0.0.26, Clang 19 and wasm-ld 19 on PATH (or set `BLOOD_CC` and `BLOOD_WASM_LD`):
+
+```sh
+sh browser/build.sh
+python3 -m http.server 8000 --directory site
+```
+
+Open http://localhost:8000 and commit the rebuilt `site/arena.wasm` before deploying.

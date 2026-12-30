@@ -1,0 +1,8 @@
+Package {
+    name: "arena"
+    version: "0.2.0"
+    ffi: Ffi {
+        symbols: ["SDL_*", "arena_*"]
+        common: Link { ld_flags: ["--allow-undefined"] }
+    }
+}

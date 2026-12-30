@@ -1,0 +1,46 @@
+namespace arena
+
+struct Input {
+    held: [bool; 8] = [false, false, false, false, false, false, false, false],
+    dragging: bool = false, origin: Point = Point {}, pointer: Point = Point {}
+}
+
+fn begin(mut g: Game, seed: u32) {
+    g = Game { mode: .Live, rng: seed.to_u64() }
+}
+
+fn key(mut g: Game, mut input: Input, code: i32, down: bool, fresh: bool, seed: u32) {
+    let slot: u64 = match code {
+        4 => 0, 7 => 1, 26 => 2, 22 => 3,
+        80 => 4, 79 => 5, 82 => 6, 81 => 7, _ => 8
+    }
+    if slot < 8 { input.held[slot] = down }
+    if !down || !fresh { return }
+    if g.mode == .Upgrade && code >= 30 && code <= 32 { choose(mut g, (code - 30).to_u64()) }
+    else if (g.mode == .Title || g.mode == .Over) && (code == 40 || code == 44) { begin(mut g, seed) }
+}
+
+fn direction(input: Input) -> Point {
+    let value = Point {}
+    if input.held[0] || input.held[4] { value.x -= 1.0 }
+    if input.held[1] || input.held[5] { value.x += 1.0 }
+    if input.held[2] || input.held[6] { value.y -= 1.0 }
+    if input.held[3] || input.held[7] { value.y += 1.0 }
+    if input.dragging && squared(delta(input.origin, input.pointer)) > 36.0 {
+        return unit(delta(input.origin, input.pointer))
+    }
+    value
+}
+
+fn point_input(mut g: Game, mut input: Input, lx: f32, ly: f32, down: bool, seed: u32) {
+    input.pointer = Point { x: lx.to_f64(), y: ly.to_f64() }
+    if down && !input.dragging {
+        input.origin = input.pointer
+        if g.mode == .Title || g.mode == .Over { begin(mut g, seed) }
+        else if g.mode == .Upgrade && lx >= 104.0 && lx < 616.0 && ly >= 196.0 && ly < 304.0 {
+            choose(mut g, ((ly - 196.0) / 36.0).to_u64())
+        }
+    }
+    input.dragging = down
+}
+
