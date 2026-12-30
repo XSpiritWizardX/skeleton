@@ -33,11 +33,11 @@ fn screen(world: Point, player: Point) -> Point {
 }
 
 fn upgrade_name(i: u64) -> str {
-    match i { 0 => "THORN", 1 => "BRANCH", 2 => "CINDER", 3 => "BELL", 4 => "LANTERN", 5 => "VIGIL", _ => "STONE" }
+    match i { 0 => "THORN", 1 => "BRANCH", 2 => "CINDER", 3 => "BELL", 4 => "LANTERN", 5 => "VIGIL", 6 => "STONE", 7 => "SKELETON GUARD", 8 => "FROST CHAINS", 9 => "BLOOD THORNS", 10 => "SILVER QUILL", 11 => "GRAVE HALO", 12 => "ECHO CHIME", 13 => "LIFE DRAIN", 14 => "WAR HORN", 15 => "BONE ARMOR", 16 => "REAPER", _ => "CORPSE BLOOM" }
 }
 
 fn upgrade_note(i: u64) -> str {
-    match i { 0 => "BOLT DAMAGE", 1 => "BOLT SPREAD", 2 => "BURN DAMAGE", 3 => "AREA STRIKE", 4 => "FIRING RANGE", 5 => "FIRE RATE", _ => "REPAIR AND MAX HEALTH" }
+    match i { 0 => "BOLT DAMAGE", 1 => "BOLT SPREAD", 2 => "BURN DAMAGE", 3 => "AREA STRIKE", 4 => "FIRING RANGE", 5 => "FIRE RATE", 6 => "REPAIR AND HEALTH", 7 => "BONUS PHASE DAMAGE", 8 => "SLOW HEROES", 9 => "RETURN DAMAGE", 10 => "BOLT SPEED", 11 => "PULSE RANGE", 12 => "PULSE RATE", 13 => "REGENERATE HEALTH", 14 => "FASTER RAIDS", 15 => "LONGER WARD", 16 => "EXECUTE DAMAGE", _ => "DEATH EXPLOSIONS" }
 }
 
 fn arena_view(r: Renderer, g: Game) needs { Sdl } {
@@ -107,10 +107,10 @@ fn paint(r: Renderer, g: Game) needs { Sdl } {
         label(r, 108, 334, 2, "THORN 2 + BRANCH 2 = BRIAR CHAIN")
         label(r, 108, 350, 2, "CINDER 2 + BELL 2 = ASH VESPERS")
     } else {
-        label(r, 108, 150, 5, if g.mode == .Over { "THE KEEP FELL" } else { "VESPER KEEP" })
+        label(r, 108, 150, 5, if g.mode == .Won { "THE CRUSADE FELL" } else if g.mode == .Over { "THE KEEP FELL" } else { "VESPER KEEP" })
         color(r, 0xe7e0c8)
-        label(r, 108, 209, 2, "HOLD THE CHAPEL THROUGH THE LONG NIGHT")
-        label(r, 108, 235, 2, "SLAIN WRAITHS YIELD BLOOD FOR RELICS")
+        label(r, 108, 209, 2, "YOU ARE THE FINAL BOSS OF VESPER KEEP")
+        label(r, 108, 235, 2, "BREAK THE CRUSADE BEFORE IT TAKES YOUR THRONE")
         color(r, 0xffd080)
         label(r, 108, 299, 3, if g.mode == .Over { "ENTER OR CLICK TO RESTART" } else { "ENTER OR TAP TO DEFEND" })
     }
@@ -163,6 +163,36 @@ fn glyph(ch: u8) -> u32 {
 }
 
 fn moving_art(r: Renderer, g: Game) needs { Sdl } {
+    // The sovereign rises above the throne as the crusade advances.
+    if g.mode == .Live || g.mode == .Upgrade {
+        let wing: i32 = if g.fury > 0 { 36 } else if g.wave >= 73 { 24 } else if g.wave >= 37 { 15 } else { 8 }
+        for side in 0..2i32 {
+            let sign: i32 = if side == 0 { -1 } else { 1 }
+            color(r, if g.fury > 0 { 0xbd505bu32 } else { 0x573049u32 })
+            for k in 0..wing {
+                line(r, 360 + sign * (4 + k), 232 - k / 2, 360 + sign * (4 + k), 244 - k / 2 - k % 5)
+            }
+        }
+        color(r, 0x22182c)
+        for k in 0..16i32 { line(r, 359 - k / 3, 227 + k, 361 + k / 3, 227 + k) }
+        color(r, 0xe7bc76)
+        line(r, 356, 228, 353, 222)
+        line(r, 364, 228, 367, 222)
+        box_at(r, 357, 229, 2, 2)
+        box_at(r, 362, 229, 2, 2)
+    }
+    if g.upgrades[7] > 0 {
+        let angle = (g.ticks % 628).to_f64() / 100.0
+        let x = 360 + (angle.cos() * 60.0).to_i32()
+        let y = 240 + (angle.sin() * 40.0).to_i32()
+        color(r, 0xe2d6b5)
+        box_at(r, x - 3, y - 6, 7, 6)
+        line(r, x, y, x, y + 6)
+        line(r, x - 4, y + 1, x + 4, y + 1)
+        color(r, 0x332638)
+        box_at(r, x - 2, y - 4, 2, 2)
+        box_at(r, x + 1, y - 4, 2, 2)
+    }
     for e in g.enemies {
         let p = screen(e.pos, g.player)
         let x = p.x.to_i32()
@@ -175,6 +205,10 @@ fn moving_art(r: Renderer, g: Game) needs { Sdl } {
             let span = 2 + row * width / 18
             color(r, if e.runner { 0x785b70u32 } else { 0x794256u32 })
             line(r, x - span, y - 10 + row, x + span, y - 10 + row)
+        }
+        if e.role > 0 {
+            color(r, if e.role == 1 { 0x9bbeeeu32 } else if e.role == 2 { 0x97f3b0u32 } else { 0xffbb68u32 })
+            box_at(r, x - 6, y - 14, 12, 3)
         }
         color(r, 0x261c31)
         box_at(r, x - 4, y - 6, 9, 7)

@@ -5,11 +5,23 @@ struct Input {
 }
 
 fn begin(mut g: Game, seed: u32) {
+    if g.mode == .Over {
+        g.hp = g.max_hp
+        g.mode = .Live
+        g.immunity = 180
+        for e in mut g.enemies { e.pos = scaled(unit(e.pos), 210.0) }
+        return
+    }
     g = Game { mode: .Live, rng: seed.to_u64() }
 }
 
 fn key(mut g: Game, code: i32, down: bool, fresh: bool, seed: u32) {
     if !down || !fresh { return }
+    if g.mode == .Live {
+        if code == 21 { g.rushed = true; g.spawn_timer = 0 }
+        if code == 9 && g.wave >= 73 && g.cooldown == 0 { g.fury = 625; g.cooldown = 2500 }
+        if code >= 65 && code <= 67 { g.mark = (code - 64).to_u64() }
+    }
     if g.mode == .Upgrade && code == 44 { g.mode = .Live; return }
     if g.mode == .Upgrade && code >= 30 && code <= 32 { choose(mut g, (code - 30).to_u64()) }
     else if (g.mode == .Title || g.mode == .Over) && (code == 40 || code == 44) { begin(mut g, seed) }

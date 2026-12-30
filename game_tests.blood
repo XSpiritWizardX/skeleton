@@ -51,7 +51,7 @@ test "solar nova reaches past the normal pulse and triples its damage" {
 test "keep holds its ground and cleared waves continue beyond wave one hundred" {
     let g = Game { mode: .Live, wave: 100, remaining: 0 }
     tick(mut g)
-    assert g.wave == 101 && g.remaining == 410
+    assert g.wave == 101 && g.remaining == raid_size(101)
     assert g.player.x == 0.0
     assert screen(g.player, g.player).x == 360.0
 }
@@ -80,4 +80,40 @@ test "unaffordable relic preserves blood and saving resumes siege" {
     assert g.blood == 1 && g.upgrades[0] == 0 && g.mode == .Upgrade
     key(mut g, 44, true, true, 17)
     assert g.mode == .Live && g.blood == 1
+}
+
+test "last crusade summons three distinct heroes and victory persists" {
+    let g = Game { mode: .Live, wave: 108, remaining: 3 }
+    spawn(mut g)
+    spawn(mut g)
+    spawn(mut g)
+    assert g.enemies[0].role == 3 && g.enemies[1].role == 2 && g.enemies[2].role == 1
+    for e in mut g.enemies { e.hp = 0 }
+    tick(mut g)
+    assert g.mode == .Won && g.wave == 108 && g.kills == 3
+    tick(mut g)
+    assert g.mode == .Won
+}
+
+test "form has a cooldown and retry retains the raid and power ranks" {
+    let g = Game { mode: .Live, wave: 73, blood: 33 }
+    g.upgrades[17] = 2
+    key(mut g, 9, true, true, 1)
+    assert g.fury == 625 && g.cooldown == 2500
+    tick(mut g)
+    key(mut g, 9, true, true, 1)
+    assert g.fury == 624
+    g.mode = .Over
+    begin(mut g, 1)
+    assert g.wave == 73 && g.blood == 33 && g.upgrades[17] == 2
+}
+
+test "campaign save restores heroes, offers, money and cooldowns" {
+    let g = Game { mode: .Live, wave: 108, remaining: 3, blood: 301, cooldown: 100 }
+    spawn(mut g)
+    g.upgrades[14] = 3
+    let saved = std.json.decode<Game>(std.json.encode(g))?
+    assert saved.enemies.len() == 1 && saved.enemies[0].role == 3
+    assert saved.remaining == 2 && saved.wave == 108 && saved.blood == 301
+    assert saved.upgrades[14] == 3 && saved.cooldown == 100
 }

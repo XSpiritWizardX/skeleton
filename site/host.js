@@ -4,8 +4,19 @@ const context = canvas.getContext('2d');
 const status = document.querySelector('#status');
 let instance;
 
+const saveKey = "vesper.campaign.v1";
+const decoder = new TextDecoder();
 const graphics = {
   arena_hud: hud,
+  arena_campaign: campaign,
+  arena_store(address, length) {
+    try {
+      const bytes = new Uint8Array(instance.exports.memory.buffer, address >>> 0, Number(length));
+      const encoded = decoder.decode(bytes);
+      showArsenal(JSON.parse(encoded).upgrades);
+      localStorage.setItem(saveKey, encoded);
+    } catch { write('checkpoint', 'Saving is unavailable in this browser.'); }
+  },
   arena_relic: relic,
   SDL_SetRenderDrawColor(_, red, green, blue) {
     context.fillStyle = context.strokeStyle = `rgb(${red},${green},${blue})`;
@@ -37,11 +48,32 @@ async function launch() {
   api.__wasm_call_ctors();
   const game = api.arena_open();
   if (!game) throw Error('Game initialization failed');
+  let restored = false;
+  try {
+    const saved = localStorage.getItem(saveKey);
+    if (saved && saved.length < 2000000) {
+      const data = new TextEncoder().encode(saved);
+      const ptr = Number(api.blood_alloc(data.length,16)) >>> 0;
+      if (ptr) {
+        new Uint8Array(api.memory.buffer,ptr,data.length).set(data);
+        restored = Boolean(api.arena_restore(game,ptr,data.length));
+        api.blood_free(ptr,data.length);
+        if(restored) showArsenal(JSON.parse(saved).upgrades);
+      }
+    }
+  } catch { write('checkpoint','Saving is unavailable in this browser.'); }
+  const persist = () => api.arena_snapshot(game);
+  window.addEventListener('pagehide',persist);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)persist();});
   const stamp = () => Math.trunc(performance.now()) >>> 0;
   function action(code) {
     api.arena_key(game, code, 1, 1, stamp());
     api.arena_frame(game, 0);
+    persist();
   }
+  byId('rush').onclick = () => action(21);
+  byId('form').onclick = () => action(9);
+  document.querySelectorAll('[data-mark]').forEach(b => b.onclick = () => action(64 + Number(b.dataset.mark)));
   byId('launch').onclick = () => action(40);
   byId('save').onclick = () => action(44);
   byId('buy').onclick = () => {
@@ -57,19 +89,22 @@ async function launch() {
     } else return;
     event.preventDefault();
   });
+  if(!restored) showArsenal([]);
   byId('launch').disabled = false;
   let previous = performance.now();
-  let budget = 0;
+  let budget = 0, lastSave = performance.now();
   function frame(now) {
     budget += Math.min(96, Math.max(0, now - previous));
     previous = now;
     const steps = Math.floor(budget / 16);
     budget -= steps * 16;
     api.arena_frame(game, steps);
+    if (now-lastSave >= 10000) {persist();lastSave=now;}
     requestAnimationFrame(frame);
   }
   api.arena_frame(game, 0);
   status.hidden = true;
+  if(restored) write('checkpoint','Campaign resumed. Progress saves on this device.');
   requestAnimationFrame(frame);
 }
 
@@ -78,7 +113,13 @@ const catalog = [
   ['Thorn','Stronger bolts','✣'], ['Branch','Wider bolt spread','⟡'],
   ['Cinder','More burn damage','✧'], ['Bell','Stronger area strike','♢'],
   ['Lantern','Longer firing range','☼'], ['Vigil','Faster shots','✶'],
-  ['Stone','Repair and reinforce','⬡']
+  ['Stone','Repair and reinforce','⬡'],
+  ['Ossuary Guard','Summon a skeleton and scale damage by phase','☠'],['Frost Chains','Slow every hero approaching the throne','❄'],
+  ['Blood Thorns','Damage heroes on contact','✣'],['Silver Quill','Increase bolt velocity','➶'],
+  ['Grave Halo','Widen the bell strike','◉'],['Echo Chime','Reduce time between bell strikes','♢'],
+  ['Life Drain','Regenerate vitality; merge with Blood Thorns II','♥'],['War Horn','Draw raiders into the keep faster','⚑'],
+  ['Bone Armor','Extend protection after taking damage','⬡'],['Reaper','Bonus damage to wounded heroes','☾'],
+  ['Corpse Bloom','Fallen enemies explode; merges with Ash Vespers','✿']
 ];
 let mode = -1, selected = null, balance = 0;
 const offers = [];
@@ -103,7 +144,7 @@ function write(id, value) {
 function hud(next, wave, hp, maxHp, blood, xp, cost, kills, hit, chain, nova) {
   if (next !== mode) {
     mode = next;
-    const cover = mode === 0 || mode === 3;
+    const cover = mode === 0 || mode === 3 || mode === 4;
     byId('cover').hidden = !cover;
     byId('siege').hidden = cover;
     byId('shop').hidden = mode !== 2;
@@ -115,14 +156,20 @@ function hud(next, wave, hp, maxHp, blood, xp, cost, kills, hit, chain, nova) {
       buttons.forEach(b => b.setAttribute('aria-pressed','false'));
       byId('shop').scrollTop = 0;
     }
+    if (mode === 4) {
+      write('title','The throne endures');
+      write('premise','The final hero party has fallen. You defeated ' + kills + ' challengers and broke the Last Crusade.');
+      byId('launch').hidden = true;
+    }
     if (mode === 3) {
-      write('title','The keep fell');
-      write('premise','You held through wave ' + wave + ' and defeated ' + kills + ' enemies.');
-      write('launch','Defend again →');
+      write('title','Your form was broken');
+      write('premise','Your blood, relics, and raid progress endure. Rise again on raid ' + wave + '.');
+      write('launch','Rise again →');
     }
   }
+  currentWave = wave;
   balance = blood;
-  write('wave','Wave ' + wave); write('hp',hp + ' / ' + maxHp);
+  write('wave','Raid ' + wave + ' / 108'); write('hp',hp + ' / ' + maxHp);
   write('xp',xp + ' / ' + cost); write('balance',String(blood)); write('purse',blood + ' blood');
   for (const [id,v,max] of [['health',hp,maxHp],['altar',xp,cost]]) {
     const meter = byId(id);
@@ -132,6 +179,37 @@ function hud(next, wave, hp, maxHp, blood, xp, cost, kills, hit, chain, nova) {
   document.querySelector('.field').classList.toggle('hit',Boolean(hit));
   byId('merges').hidden = !(chain || nova);
   write('merges',[chain && 'Briar Chain',nova && 'Ash Vespers'].filter(Boolean).join(' · '));
+}
+function showArsenal(ranks) {
+  const entries=ranks.flatMap((rank,i)=>rank>0?[catalog[i][0]+' · Rank '+rank]:[]);
+  const list=byId('arsenal');
+  list.replaceChildren(...(entries.length?entries:['Earn your first relic after five kills.']).map(text=>{
+    const li=document.createElement('li');li.textContent=text;return li;
+  }));
+}
+let currentWave = 1;
+function campaign(mark, recovery, fury, rushed, ticks, shield, healer, executioner) {
+  const w=currentWave;
+  const minutes=Math.floor(ticks*0.016/60);
+  write('elapsed','Campaign time · '+Math.floor(minutes/60)+'h '+minutes%60+'m');
+  write('act',w<37?'I · The Awakening':w<73?'II · The Siege':'III · The Last Crusade');
+  write('objective',w===108?'The last party stands before your throne. Mark a champion to focus your bolts.':
+    w<37?'Hunters enter the crypt. Harvest blood and grow your arsenal.':w<73?'Shieldbearers and healers now march together.':'Executioners join the crusade. Your final form is awake.');
+  byId('rush').disabled=Boolean(rushed)||w===108;
+  write('rush',rushed?'Raid accelerated':'Summon the raid early');
+  byId('form').hidden=w<73;
+  byId('form').disabled=recovery>0;
+  write('form',fury?'Final form active':recovery?'Final form · '+Math.ceil(recovery*.016)+'s':'Unleash final form');
+  byId('party').hidden=w!==108;
+  if(w===108){
+    const hp=[shield,healer,executioner],names=['Garran · Shield','Iona · Healer','Vey · Executioner'];
+    document.querySelectorAll('[data-mark]').forEach((b,i)=>{
+      const label=names[i]+' · '+Math.max(0,hp[i])+' HP';
+      if(b.textContent!==label)b.textContent=label;
+      b.setAttribute('aria-pressed',String(mark===i+1));
+      b.disabled=hp[i]<=0;
+    });
+  }
 }
 function relic(slot,item,rank,cost) {
   const old = offers[slot], button = buttons[slot];

@@ -1,6 +1,10 @@
 # Vesper Keep
 
-An endless Gothic tower defense game written in Blood. The chapel fires automatically. Kills yield blood, and reaching a kill milestone opens the reliquary. Buy one relic or save your blood. Prices rise with relic rank. Blood resets each run.
+You are the final boss of a Gothic keep. Hold the throne through 108 raids, spend fallen heroes’ blood on 18 repeatable powers, and defeat the shieldbearer Garran, the healer Iona, and the executioner Vey. Killing all three wins the campaign.
+
+Raids 1–36 cover the Awakening. The Siege begins on raid 37 with shieldbearers and healers. On raid 73 the Last Crusade introduces executioners and unlocks your final form: triple bolt damage for 10 seconds, with a 40-second cooldown. Summoning a raid early accelerates reinforcements for that raid. War Horn ranks permanently shorten spawn intervals.
+
+Two-seed full-combat simulations at the production 16 ms tick took 2h36m–2h38m using first-slot purchases. Prioritizing damage, firing speed and the War Horn and summoning early cleared in 2h01m–2h07m. These timings exclude time in upgrade menus. Defeat preserves your powers, blood and progress through the current raid. The web build saves locally every ten seconds, after actions, and when leaving the page. Reopening the same browser resumes the fight.
 
 ## Run on Linux
 
@@ -12,7 +16,7 @@ From the repository root:
 blood run
 ```
 
-Press Enter or tap to defend. In the browser reliquary, tap a relic to select it, then confirm its blood price using the separate offering button. In the native build, use 1–3 or click the relic. Space or the save row banks your blood. Click or press Enter to restart after defeat.
+Press Enter or tap to defend. In the browser reliquary, tap a relic to select it, then confirm its blood price using the separate offering button. In the native build, use 1–3 or click the relic. Space or the save row banks your blood. Click or press Enter to rise after defeat. In the native build, R summons reinforcements early, F activates the final form and F8–F10 mark final-party targets.
 
 ## Relic combinations
 
