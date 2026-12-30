@@ -12,7 +12,7 @@ From the repository root:
 blood run
 ```
 
-Press Enter or tap to defend. At the reliquary, use 1–3 or tap a relic to purchase it. Space or the save row banks your blood. Click or press Enter to restart after defeat.
+Press Enter or tap to defend. In the browser reliquary, tap a relic to select it, then confirm its blood price using the separate offering button. In the native build, use 1–3 or click the relic. Space or the save row banks your blood. Click or press Enter to restart after defeat.
 
 ## Relic combinations
 

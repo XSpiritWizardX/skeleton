@@ -1,19 +1,30 @@
 <!doctype html>
-<html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#17121b">
-<title>Vesper Keep</title>
-<style>
-  * { box-sizing: border-box }
-  html, body { margin: 0; height: 100%; background: #17121b; color: #e7e0c8; font: 16px system-ui }
-  main { height: 100dvh; display: grid; place-items: center }
-  canvas { display: block; width: min(100vw, 150dvh); height: auto; touch-action: none; image-rendering: pixelated }
-  #status { position: fixed; bottom: 1rem; text-align: center; width: 100% }
-</style>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#151219"><title>Vesper Keep</title>
+<link rel="stylesheet" href="game.css"></head>
+<body data-mode="0">
 <main>
-  <canvas width="720" height="480" tabindex="0" aria-label="Vesper Keep. Press Enter or tap to launch. Defend the chapel and earn blood for relics. Choose upgrades with 1, 2, or 3."></canvas>
-  <p id="status" role="status">Loading Vesper Keep…</p>
-</main>
-<script type="module" src="./host.js"></script>
-</html>
+<section id="cover" aria-labelledby="title">
+ <div class="intro"><div class="rule" aria-hidden="true">✦</div>
+ <h1 id="title">Vesper<br><em>Keep</em></h1>
+ <p id="premise">The dead gather at the chapel gates. Spend their blood to keep the last light burning.</p>
+ <button class="primary" id="launch" disabled>Defend the keep <span aria-hidden="true">→</span></button>
+ <p id="status" role="status">Opening the gates…</p></div>
+</section>
+<section id="siege" hidden>
+ <header><strong>Vesper Keep</strong><span id="wave"></span></header>
+ <div class="field"><canvas width="720" height="480" aria-label="The chapel courtyard and approaching enemies"></canvas></div>
+ <div class="meters"><div><label>Keep integrity <b id="hp"></b></label><progress id="health"></progress></div><div><label>Next relic <b id="xp"></b></label><progress id="altar"></progress></div><div class="blood"><label>Blood</label><b id="balance"></b></div></div>
+ <p id="merges" hidden></p>
+</section>
+<section id="shop" hidden aria-labelledby="shop-title">
+ <div class="sheet"><div class="shop-head"><h2 id="shop-title">Reliquary</h2><b id="purse"></b></div>
+ <p class="hint">Choose a relic, then confirm your offering.</p>
+ <div id="choices"></div>
+ <button id="buy" class="primary" disabled>Choose a relic</button>
+ <button id="save" class="secondary">Keep my blood</button>
+ <details><summary>Relic combinations</summary><p>Thorn II + Branch II → Briar Chain</p><p>Cinder II + Bell II → Ash Vespers</p></details>
+ </div>
+</section>
+</main><script type="module" src="host.js"></script></body></html>

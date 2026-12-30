@@ -5,6 +5,8 @@ struct Renderer { priv raw: u64 }
 struct Rect { x: i32, y: i32, w: i32, h: i32 }
 
 extern service Sdl {
+    fn hud(mode: i32, wave: u32, hp: i32, max_hp: i32, blood: u32, xp: u32, cost: u32, kills: u32, hit: bool, chain_on: bool, nova_on: bool) = "arena_hud"
+    fn relic(slot: u32, item: u32, rank: u32, cost: u32) = "arena_relic"
     fn color(r: Renderer, red: u8, green: u8, blue: u8, alpha: u8) -> i32 = "SDL_SetRenderDrawColor"
     fn clear(r: Renderer) -> i32 = "SDL_RenderClear"
     fn fill(r: Renderer, rect: Rect) -> i32 = "SDL_RenderFillRect"
@@ -30,6 +32,17 @@ struct Session { game: Game = Game {}, input: Input = Input {} }
 @export("arena_frame") pub fn frame(handle: u64, steps: u32) needs { Sdl } {
     let s = std.hot.box_take<Session>(handle)
     for _ in 0..steps { tick(mut s.game) }
-    paint(Renderer { raw: 1 }, s.game)
+    let g = s.game
+    let r = Renderer { raw: 1 }
+    let _ = Sdl.clear(r)
+    moving_art(r, g)
+    let mode: i32 = match g.mode { .Title => 0, .Live => 1, .Upgrade => 2, .Over => 3 }
+    Sdl.hud(mode, g.wave.to_u32(), g.hp.to_i32(), g.max_hp.to_i32(), g.blood.to_u32(), g.xp.to_u32(), upgrade_cost(g).to_u32(), g.kills.to_u32(), g.immunity > 0, chain(g), nova(g))
+    if g.mode == .Upgrade {
+        for i in 0..3u64 {
+            let item = g.offers[i]
+            Sdl.relic(i.to_u32(), item.to_u32(), (1 + g.upgrades[item]).to_u32(), price(g, item).to_u32())
+        }
+    }
     std.hot.box_put(handle, move s)
 }

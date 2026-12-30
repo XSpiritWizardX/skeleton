@@ -52,40 +52,7 @@ fn arena_view(r: Renderer, g: Game) needs { Sdl } {
             box_at(r, x, y - 2, 1, 5)
         }
     }
-    for e in g.enemies {
-        let p = screen(e.pos, g.player)
-        let x = p.x.to_i32()
-        let y = p.y.to_i32()
-        color(r, if e.runner { 0xffbd69u32 } else { 0xe8697du32 })
-        let radius: i32 = if e.runner { 6 } else { 9 }
-        for d in 0..radius {
-            line(r, x - radius + d, y - d, x + radius - d, y - d)
-            line(r, x - radius + d, y + d, x + radius - d, y + d)
-        }
-        color(r, 0x391e38)
-        box_at(r, x - 3, y - 1, 6, 2)
-    }
-    color(r, if chain(g) { 0xabf4ffu32 } else { 0xffd979u32 })
-    for shot in g.shots {
-        let p = screen(shot.pos, g.player)
-        box_at(r, p.x.to_i32() - 2, p.y.to_i32() - 2, 5, 5)
-    }
-    if g.arc_flash > 0 {
-        let a = screen(g.arc_from, g.player)
-        let b = screen(g.arc_to, g.player)
-        line(r, a.x.to_i32(), a.y.to_i32(), b.x.to_i32(), b.y.to_i32())
-    }
-    if g.pulse_flash > 0 {
-        color(r, if nova(g) { 0xff955eu32 } else { 0x96e2dcu32 })
-        let radius = pulse_radius(g) * (16 - g.pulse_flash).to_f64() / 15.0
-        let prev = Point { x: radius }
-        for n in 1..=32u64 {
-            let angle = n.to_f64() * 0.19634954
-            let next = Point { x: radius * angle.cos(), y: radius * angle.sin() }
-            line(r, 360 + prev.x.to_i32(), 240 + prev.y.to_i32(), 360 + next.x.to_i32(), 240 + next.y.to_i32())
-            prev = next
-        }
-    }
+    moving_art(r, g)
     // Three lancet spires sit above a gate lit by the reliquary.
     for i in 0..3i32 {
         let x = 342 + 18 * i
@@ -192,5 +159,51 @@ fn glyph(ch: u8) -> u32 {
         43 => 0o02720, // +
         61 => 0o07070, // =
         _ => 0
+    }
+}
+
+fn moving_art(r: Renderer, g: Game) needs { Sdl } {
+    for e in g.enemies {
+        let p = screen(e.pos, g.player)
+        let x = p.x.to_i32()
+        let y = p.y.to_i32()
+        // Hood, cloak folds, mask and glowing eyes keep both enemy classes readable.
+        color(r, 0x211724)
+        box_at(r, x - 7, y + 7, 15, 3)
+        let width: i32 = if e.runner { 7 } else { 10 }
+        for row in 0..18i32 {
+            let span = 2 + row * width / 18
+            color(r, if e.runner { 0x785b70u32 } else { 0x794256u32 })
+            line(r, x - span, y - 10 + row, x + span, y - 10 + row)
+        }
+        color(r, 0x261c31)
+        box_at(r, x - 4, y - 6, 9, 7)
+        line(r, x, y + 1, x - 3, y + 8)
+        color(r, if e.runner { 0xf4ca88u32 } else { 0xff9b9cu32 })
+        box_at(r, x - 3, y - 4, 2, 2)
+        box_at(r, x + 2, y - 4, 2, 2)
+        line(r, x - 4, y - 7, x, y - 11)
+    }
+    color(r, if chain(g) { 0xabf4ffu32 } else { 0xffd979u32 })
+    for shot in g.shots {
+        let p = screen(shot.pos, g.player)
+        line(r, (p.x - shot.velocity.x).to_i32(), (p.y - shot.velocity.y).to_i32(), p.x.to_i32(), p.y.to_i32())
+        box_at(r, p.x.to_i32() - 1, p.y.to_i32() - 1, 3, 3)
+    }
+    if g.arc_flash > 0 {
+        let a = screen(g.arc_from, g.player)
+        let b = screen(g.arc_to, g.player)
+        line(r, a.x.to_i32(), a.y.to_i32(), b.x.to_i32(), b.y.to_i32())
+    }
+    if g.pulse_flash > 0 {
+        color(r, if nova(g) { 0xff955eu32 } else { 0x96e2dcu32 })
+        let radius = pulse_radius(g) * (16 - g.pulse_flash).to_f64() / 15.0
+        let prev = Point { x: radius }
+        for n in 1..=32u64 {
+            let angle = n.to_f64() * 0.19634954
+            let next = Point { x: radius * angle.cos(), y: radius * angle.sin() }
+            line(r, 360 + prev.x.to_i32(), 240 + prev.y.to_i32(), 360 + next.x.to_i32(), 240 + next.y.to_i32())
+            prev = next
+        }
     }
 }
