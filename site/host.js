@@ -36,8 +36,7 @@ async function launch() {
   const game = api.arena_open();
   if (!game) throw Error('Game initialization failed');
   const stamp = () => Math.trunc(performance.now()) >>> 0;
-  const keys = { KeyA: 4, KeyD: 7, KeyW: 26, KeyS: 22, ArrowLeft: 80, ArrowRight: 79,
-    ArrowUp: 82, ArrowDown: 81, Enter: 40, Space: 44, Digit1: 30, Digit2: 31, Digit3: 32 };
+  const keys = { Enter: 40, Space: 44, Digit1: 30, Digit2: 31, Digit3: 32 };
   const held = new Set();
   function keyboard(event) {
     const code = keys[event.code];
@@ -94,5 +93,5 @@ async function launch() {
 
 launch().catch(error => {
   console.error(error);
-  status.textContent = 'Night Circuit could not start. Reload to try again.';
+  status.textContent = 'Vesper Keep could not start. Reload to try again.';
 });

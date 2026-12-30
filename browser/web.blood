@@ -17,7 +17,7 @@ struct Session { game: Game = Game {}, input: Input = Input {} }
 
 @export("arena_key") pub fn key_event(handle: u64, code: i32, down: bool, fresh: bool, seed: u32) {
     let s = std.hot.box_take<Session>(handle)
-    key(mut s.game, mut s.input, code, down, fresh, seed)
+    key(mut s.game, code, down, fresh, seed)
     std.hot.box_put(handle, move s)
 }
 
@@ -29,7 +29,7 @@ struct Session { game: Game = Game {}, input: Input = Input {} }
 
 @export("arena_frame") pub fn frame(handle: u64, steps: u32) needs { Sdl } {
     let s = std.hot.box_take<Session>(handle)
-    for _ in 0..steps { tick(mut s.game, direction(s.input)) }
+    for _ in 0..steps { tick(mut s.game) }
     paint(Renderer { raw: 1 }, s.game)
     std.hot.box_put(handle, move s)
 }

@@ -5,20 +5,23 @@ test "five real projectile kills unlock three distinct options and freeze the ar
     for _ in 0..5u64 {
         g.fire_timer = 0
         g.enemies.push(Enemy { pos: Point { x: 9.0 }, hp: 2, runner: false })
-        tick(mut g, Point {})
+        tick(mut g)
     }
     assert g.kills == 5 && g.xp == 0 && g.level == 1 && g.mode == .Upgrade
     assert g.offers[0] != g.offers[1] && g.offers[0] != g.offers[2] && g.offers[1] != g.offers[2]
-    tick(mut g, Point { x: 1.0 })
+    tick(mut g)
     assert g.player.x == 0.0
+    assert g.blood == 10
     let picked = g.offers[1]
+    let cost = price(g, picked)
     choose(mut g, 1)
+    assert g.blood == 10 - cost
     assert g.mode == .Live && g.upgrades[picked] == 1
     assert upgrade_cost(g) == 8
 }
 
 test "coil and fork merge on the second rank and strike a second target" {
-    let g = Game { mode: .Upgrade }
+    let g = Game { mode: .Upgrade, blood: 40 }
     g.upgrades[0] = 2
     g.upgrades[1] = 1
     g.offers[0] = 1
@@ -33,7 +36,7 @@ test "coil and fork merge on the second rank and strike a second target" {
 }
 
 test "solar nova reaches past the normal pulse and triples its damage" {
-    let g = Game { mode: .Upgrade }
+    let g = Game { mode: .Upgrade, blood: 40 }
     g.upgrades[2] = 1
     g.upgrades[3] = 2
     g.offers[1] = 2
@@ -45,29 +48,36 @@ test "solar nova reaches past the normal pulse and triples its damage" {
     assert nova(g) && g.enemies[0].hp == 4
 }
 
-test "camera tracks movement and cleared waves continue beyond wave one hundred" {
+test "keep holds its ground and cleared waves continue beyond wave one hundred" {
     let g = Game { mode: .Live, wave: 100, remaining: 0 }
-    tick(mut g, Point { x: 1.0 })
+    tick(mut g)
     assert g.wave == 101 && g.remaining == 410
-    assert g.player.x > 2.0 && screen(Point {}, g.player).x < 358.0
+    assert g.player.x == 0.0
     assert screen(g.player, g.player).x == 360.0
 }
 
 test "contact ends a run and enter restarts with a fresh loadout" {
     let g = Game { mode: .Live, hp: 1, fire_timer: 99, spawn_timer: 99 }
     g.enemies.push(Enemy { pos: Point {}, hp: 8, runner: true })
-    tick(mut g, Point {})
+    tick(mut g)
     assert g.mode == .Over
-    let input = Input {}
-    key(mut g, mut input, 40, true, true, 74)
+    key(mut g, 40, true, true, 74)
     assert g.mode == .Live && g.hp == 6 && g.wave == 1 && g.kills == 0
 }
 
 test "unattended combat reaches the first choice through normal spawning" {
     let g = Game { mode: .Live, rng: 74 }
     for _ in 0..3000u64 {
-        tick(mut g, Point {})
+        tick(mut g)
         if g.mode != .Live { break }
     }
     assert g.mode == .Upgrade && g.kills >= 5
+}
+
+test "unaffordable relic preserves blood and saving resumes siege" {
+    let g = Game { mode: .Upgrade, blood: 1 }
+    choose(mut g, 0)
+    assert g.blood == 1 && g.upgrades[0] == 0 && g.mode == .Upgrade
+    key(mut g, 44, true, true, 17)
+    assert g.mode == .Live && g.blood == 1
 }

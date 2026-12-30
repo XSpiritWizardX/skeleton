@@ -11,7 +11,7 @@ enum Mode { Title, Live, Upgrade, Over }
 
 struct Game {
     mode: Mode = .Title, player: Point = Point {}, hp: i64 = 6, max_hp: i64 = 6,
-    wave: u64 = 1, remaining: u64 = 10, kills: u64 = 0, xp: u64 = 0, level: u64 = 0,
+    wave: u64 = 1, remaining: u64 = 10, kills: u64 = 0, blood: u64 = 0, xp: u64 = 0, level: u64 = 0,
     upgrades: [u64; 7] = [0, 0, 0, 0, 0, 0, 0], offers: [u64; 3] = [0, 1, 2],
     enemies: Vec<Enemy> = [], shots: Vec<Shot> = [],
     rng: u64 = 1, spawn_timer: i32 = 0, fire_timer: i32 = 0, immunity: i32 = 0,
@@ -40,9 +40,16 @@ fn offer(mut g: Game) {
     g.mode = .Upgrade
 }
 
+fn price(g: Game, item: u64) -> u64 {
+    4 + item + 4 * g.upgrades[item]
+}
+
 fn choose(mut g: Game, slot: u64) {
     if g.mode != .Upgrade || slot >= 3 { return }
     let item = g.offers[slot]
+    let cost = price(g, item)
+    if g.blood < cost { return }
+    g.blood -= cost
     g.upgrades[item] += 1
     if item == 6 {
         g.max_hp += 2
@@ -90,13 +97,14 @@ fn chase(mut g: Game) {
 }
 
 fn fire(mut g: Game) {
-    let nearest = 490.0 * 490.0
+    let reach = 255.0 + 24.0 * g.upgrades[4].to_f64()
+    let nearest = reach * reach
     let aim = Point {}
     for e in g.enemies {
         let d = delta(g.player, e.pos)
         if squared(d) < nearest { nearest = squared(d); aim = d }
     }
-    if nearest == 490.0 * 490.0 { return }
+    if nearest == reach * reach { return }
     let dir = unit(aim)
     let extra = if g.upgrades[1] > 8 { 8u64 } else { g.upgrades[1] }
     for i in 0..(1 + extra) {
@@ -151,9 +159,8 @@ fn pulse(mut g: Game) {
     g.pulse_flash = 15
 }
 
-fn tick(mut g: Game, direction: Point) {
+fn tick(mut g: Game) {
     if g.mode != .Live { return }
-    g.player = plus(g.player, scaled(unit(direction), 2.7 + 0.23 * g.upgrades[4].to_f64()))
     if g.immunity > 0 { g.immunity -= 1 }
     if g.arc_flash > 0 { g.arc_flash -= 1 }
     if g.pulse_flash > 0 { g.pulse_flash -= 1 }
@@ -170,6 +177,7 @@ fn tick(mut g: Game, direction: Point) {
         i -= 1
         if g.enemies[i].hp <= 0 {
             let _ = g.enemies.swap_remove(i) ?? Enemy { pos: Point {}, hp: 0, runner: false }
+            g.blood += 2 + g.wave / 5
             g.kills += 1
             g.xp += 1
         }

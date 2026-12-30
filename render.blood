@@ -33,15 +33,15 @@ fn screen(world: Point, player: Point) -> Point {
 }
 
 fn upgrade_name(i: u64) -> str {
-    match i { 0 => "COIL", 1 => "FORK", 2 => "EMBER", 3 => "PULSE", 4 => "THRUSTERS", 5 => "CAPACITOR", _ => "HULL" }
+    match i { 0 => "THORN", 1 => "BRANCH", 2 => "CINDER", 3 => "BELL", 4 => "LANTERN", 5 => "VIGIL", _ => "STONE" }
 }
 
 fn upgrade_note(i: u64) -> str {
-    match i { 0 => "BOLT DAMAGE", 1 => "BOLT SPREAD", 2 => "BURN DAMAGE", 3 => "AREA STRIKE", 4 => "MOVE SPEED", 5 => "FIRE RATE", _ => "REPAIR AND MAX HEALTH" }
+    match i { 0 => "BOLT DAMAGE", 1 => "BOLT SPREAD", 2 => "BURN DAMAGE", 3 => "AREA STRIKE", 4 => "FIRING RANGE", 5 => "FIRE RATE", _ => "REPAIR AND MAX HEALTH" }
 }
 
 fn arena_view(r: Renderer, g: Game) needs { Sdl } {
-    color(r, 0x243e49)
+    color(r, 0x312535)
     let ox = (g.player.x.to_i64() % 48).to_i32()
     let oy = (g.player.y.to_i64() % 48).to_i32()
     for i in 0..17i32 {
@@ -86,53 +86,66 @@ fn arena_view(r: Renderer, g: Game) needs { Sdl } {
             prev = next
         }
     }
-    color(r, if g.immunity > 0 { 0xfff5dbu32 } else { 0x63d9bbu32 })
-    box_at(r, 349, 235, 22, 10)
-    box_at(r, 355, 229, 10, 22)
-    color(r, 0x13333e)
-    box_at(r, 356, 236, 8, 8)
-    color(r, 0xffdd9c)
-    box_at(r, 359, 236, 4, 4)
+    // Three lancet spires sit above a gate lit by the reliquary.
+    for i in 0..3i32 {
+        let x = 342 + 18 * i
+        let top = if i == 1 { 198i32 } else { 210i32 }
+        color(r, 0x998698)
+        box_at(r, x - 6, top + 16, 13, 250 - top - 16)
+        color(r, 0x6f485e)
+        for k in 0..16i32 {
+            line(r, x - k / 2, top + k, x + k / 2, top + k)
+        }
+        color(r, 0xf5bc79)
+        box_at(r, x - 1, top + 20, 3, 7)
+    }
+    color(r, if g.immunity > 0 { 0xf7c494u32 } else { 0x806578u32 })
+    box_at(r, 335, 247, 51, 10)
+    color(r, 0x371e32)
+    box_at(r, 355, 240, 11, 17)
+    color(r, 0xe0596a)
+    box_at(r, 358, 241, 5, 10)
 }
 
 fn paint(r: Renderer, g: Game) needs { Sdl } {
-    color(r, 0x101c26)
+    color(r, 0x17121b)
     let _ = Sdl.clear(r)
     arena_view(r, g)
-    color(r, 0x162832)
+    color(r, 0x271723)
     box_at(r, 0, 0, 720, 32)
     color(r, 0xc1ded6)
-    label(r, 12, 10, 2, "WAVE ${g.wave}   HULL ${g.hp}/${g.max_hp}   KILLS ${g.kills}   UPGRADE ${g.xp}/${upgrade_cost(g)}")
+    label(r, 12, 10, 2, "WAVE ${g.wave}   KEEP ${g.hp}/${g.max_hp}   BLOOD ${g.blood}   ALTAR ${g.xp}/${upgrade_cost(g)}")
     if g.mode == .Live {
         color(r, 0xffcd87)
-        if chain(g) { label(r, 14, 450, 2, "CHAIN LIGHTNING") }
-        if nova(g) { label(r, 14, 430, 2, "SOLAR NOVA") }
+        if chain(g) { label(r, 14, 450, 2, "BRIAR CHAIN") }
+        if nova(g) { label(r, 14, 430, 2, "ASH VESPERS") }
         return
     }
-    color(r, 0x203640)
+    color(r, 0x301e2c)
     box_at(r, 84, 114, 552, 252)
-    color(r, 0x77d6ba)
+    color(r, 0xcb9a65)
     box_at(r, 84, 114, 4, 252)
     if g.mode == .Upgrade {
-        label(r, 108, 142, 4, "CHOOSE AN UPGRADE")
+        label(r, 108, 142, 4, "RELIQUARY")
         for i in 0..3u64 {
             let item = g.offers[i]
             let top = 196 + 36 * i.to_i32()
-            color(r, 0x2c484d)
+            color(r, if g.blood >= price(g, item) { 0x513043u32 } else { 0x342c35u32 })
             box_at(r, 104, top, 512, 32)
             color(r, 0xffe5b5)
-            label(r, 116, top + 10, 2, "${i + 1}  ${upgrade_name(item)} ${g.upgrades[item] + 1}   ${upgrade_note(item)}")
+            label(r, 116, top + 10, 2, "${i + 1}  ${upgrade_name(item)} ${g.upgrades[item] + 1}   ${upgrade_note(item)}   ${price(g, item)} BLOOD")
         }
-        color(r, 0xb1cdc8)
-        label(r, 108, 318, 2, "COIL 2 + FORK 2 = CHAIN LIGHTNING")
-        label(r, 108, 338, 2, "EMBER 2 + PULSE 2 = SOLAR NOVA")
+        color(r, 0xdbbbac)
+        label(r, 108, 310, 2, "SAVE BLOOD / SPACE OR TAP HERE")
+        label(r, 108, 334, 2, "THORN 2 + BRANCH 2 = BRIAR CHAIN")
+        label(r, 108, 350, 2, "CINDER 2 + BELL 2 = ASH VESPERS")
     } else {
-        label(r, 108, 150, 5, if g.mode == .Over { "SIGNAL LOST" } else { "NIGHT CIRCUIT" })
+        label(r, 108, 150, 5, if g.mode == .Over { "THE KEEP FELL" } else { "VESPER KEEP" })
         color(r, 0xe7e0c8)
-        label(r, 108, 209, 2, "MOVE WITH WASD OR ARROWS OR DRAG TO STEER")
-        label(r, 108, 235, 2, "WEAPONS AUTO FIRE   CHOOSE UPGRADES WITH 1 2 3")
+        label(r, 108, 209, 2, "HOLD THE CHAPEL THROUGH THE LONG NIGHT")
+        label(r, 108, 235, 2, "SLAIN WRAITHS YIELD BLOOD FOR RELICS")
         color(r, 0xffd080)
-        label(r, 108, 299, 3, if g.mode == .Over { "ENTER OR CLICK TO RESTART" } else { "ENTER OR CLICK TO LAUNCH" })
+        label(r, 108, 299, 3, if g.mode == .Over { "ENTER OR CLICK TO RESTART" } else { "ENTER OR TAP TO DEFEND" })
     }
 }
 

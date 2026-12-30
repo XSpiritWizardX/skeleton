@@ -40,7 +40,7 @@ pub fn main() -> u8 {
     provide { Sdl } {
         if Sdl.init(32) != 0 { return 1 }
         defer Sdl.quit()
-        let .Some(w) = Sdl.window(c"Night Circuit", 0x2fff0000, 0x2fff0000, 960, 640, 32) else { return 2 }
+        let .Some(w) = Sdl.window(c"Vesper Keep", 0x2fff0000, 0x2fff0000, 960, 640, 32) else { return 2 }
         defer Sdl.destroy_window(w)
         let .Some(r) = Sdl.renderer(w, -1, 0) else { return 3 }
         defer Sdl.destroy_renderer(r)

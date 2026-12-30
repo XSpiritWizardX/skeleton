@@ -22,7 +22,7 @@ fn play(r: Renderer) needs { Sdl } {
             if event.kind == 512 && (event.flags & 255) == 13 { input = Input {} }
             if event.kind == 768 || event.kind == 769 {
                 if event.kind == 768 && event.scancode == 41 { return }
-                key(mut g, mut input, event.scancode, event.kind == 768, (event.flags & 0xff00) == 0, Sdl.ticks())
+                key(mut g, event.scancode, event.kind == 768, (event.flags & 0xff00) == 0, Sdl.ticks())
             }
         }
         pointer(r, mut g, mut input)
@@ -30,7 +30,7 @@ fn play(r: Renderer) needs { Sdl } {
         let elapsed = if now >= previous { now - previous } else { 0u32 }
         previous = now
         budget += if elapsed > 96 { 96u64 } else { elapsed.to_u64() }
-        while budget >= 16 { tick(mut g, direction(input)); budget -= 16 }
+        while budget >= 16 { tick(mut g); budget -= 16 }
         paint(r, g)
         Sdl.present(r)
         Sdl.delay(8)

@@ -1,6 +1,6 @@
-# Night Circuit
+# Vesper Keep
 
-An endless 2D arena game written in Blood. Steer through a scrolling field of enemies while your weapons fire automatically. Clear a wave to start a larger one. After five kills, the game pauses for your first upgrade. Each subsequent choice costs three additional kills.
+An endless Gothic tower defense game written in Blood. The chapel fires automatically. Kills yield blood, and reaching a kill milestone opens the reliquary. Buy one relic or save your blood. Prices rise with relic rank. Blood resets each run.
 
 ## Run on Linux
 
@@ -12,16 +12,11 @@ From the repository root:
 blood run
 ```
 
-Press Enter or click to launch. Move with WASD, the arrow keys, or click and drag. Use 1, 2, or 3, or click an upgrade to select it. Press Enter to restart after losing your hull. Escape quits.
+Press Enter or tap to defend. At the reliquary, use 1–3 or tap a relic to purchase it. Space or the save row banks your blood. Click or press Enter to restart after defeat.
 
-## Weapon merges
+## Relic combinations
 
-| Components | Result |
-| --- | --- |
-| Coil II + Fork II | Chain Lightning makes a bolt jump to a nearby second target. |
-| Ember II + Pulse II | Solar Nova increases the pulse radius from 88 to 160 units and triples pulse damage. |
-
-Both component upgrades remain active. Thrusters increase movement speed, Capacitor shortens the firing interval, and Hull repairs damage and increases maximum health.
+Thorn II and Branch II awaken Briar Chain, allowing a bolt to jump to another enemy. Cinder II and Bell II awaken Ash Vespers, expanding the chapel bell’s radius and tripling its damage. Lantern extends firing range, Vigil increases firing rate, and Stone repairs and reinforces the keep.
 
 ## Source and tests
 
