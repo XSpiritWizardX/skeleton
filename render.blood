@@ -1,0 +1,183 @@
+namespace arena
+
+fn color(r: Renderer, rgb: u32) needs { Sdl } {
+    let _ = Sdl.color(r, ((rgb >> 16) & 255).to_u8(), ((rgb >> 8) & 255).to_u8(), (rgb & 255).to_u8(), 255)
+}
+
+fn box_at(r: Renderer, x: i32, y: i32, w: i32, h: i32) needs { Sdl } {
+    let _ = Sdl.fill(r, Rect { x, y, w, h })
+}
+
+fn line(r: Renderer, x: i32, y: i32, xx: i32, yy: i32) needs { Sdl } {
+    let _ = Sdl.line(r, x, y, xx, yy)
+}
+
+fn label(r: Renderer, x: i32, y: i32, scale: i32, text: str) needs { Sdl } {
+    let cursor = x
+    for i in 0..text.len() {
+        let ch = text.byte(i)
+        let bits = glyph(ch)
+        for row in 0..5u32 {
+            for col in 0..3u32 {
+                if ((bits >> (14 - row * 3 - col)) & 1) != 0 {
+                    box_at(r, cursor + col.to_i32() * scale, y + row.to_i32() * scale, scale, scale)
+                }
+            }
+        }
+        cursor += 4 * scale
+    }
+}
+
+fn screen(world: Point, player: Point) -> Point {
+    Point { x: 360.0 + world.x - player.x, y: 240.0 + world.y - player.y }
+}
+
+fn upgrade_name(i: u64) -> str {
+    match i { 0 => "COIL", 1 => "FORK", 2 => "EMBER", 3 => "PULSE", 4 => "THRUSTERS", 5 => "CAPACITOR", _ => "HULL" }
+}
+
+fn upgrade_note(i: u64) -> str {
+    match i { 0 => "BOLT DAMAGE", 1 => "BOLT SPREAD", 2 => "BURN DAMAGE", 3 => "AREA STRIKE", 4 => "MOVE SPEED", 5 => "FIRE RATE", _ => "REPAIR AND MAX HEALTH" }
+}
+
+fn arena_view(r: Renderer, g: Game) needs { Sdl } {
+    color(r, 0x243e49)
+    let ox = (g.player.x.to_i64() % 48).to_i32()
+    let oy = (g.player.y.to_i64() % 48).to_i32()
+    for i in 0..17i32 {
+        for j in 0..12i32 {
+            let x = 48 * i - ox
+            let y = 48 * j - oy
+            box_at(r, x - 2, y, 5, 1)
+            box_at(r, x, y - 2, 1, 5)
+        }
+    }
+    for e in g.enemies {
+        let p = screen(e.pos, g.player)
+        let x = p.x.to_i32()
+        let y = p.y.to_i32()
+        color(r, if e.runner { 0xffbd69u32 } else { 0xe8697du32 })
+        let radius: i32 = if e.runner { 6 } else { 9 }
+        for d in 0..radius {
+            line(r, x - radius + d, y - d, x + radius - d, y - d)
+            line(r, x - radius + d, y + d, x + radius - d, y + d)
+        }
+        color(r, 0x391e38)
+        box_at(r, x - 3, y - 1, 6, 2)
+    }
+    color(r, if chain(g) { 0xabf4ffu32 } else { 0xffd979u32 })
+    for shot in g.shots {
+        let p = screen(shot.pos, g.player)
+        box_at(r, p.x.to_i32() - 2, p.y.to_i32() - 2, 5, 5)
+    }
+    if g.arc_flash > 0 {
+        let a = screen(g.arc_from, g.player)
+        let b = screen(g.arc_to, g.player)
+        line(r, a.x.to_i32(), a.y.to_i32(), b.x.to_i32(), b.y.to_i32())
+    }
+    if g.pulse_flash > 0 {
+        color(r, if nova(g) { 0xff955eu32 } else { 0x96e2dcu32 })
+        let radius = pulse_radius(g) * (16 - g.pulse_flash).to_f64() / 15.0
+        let prev = Point { x: radius }
+        for n in 1..=32u64 {
+            let angle = n.to_f64() * 0.19634954
+            let next = Point { x: radius * angle.cos(), y: radius * angle.sin() }
+            line(r, 360 + prev.x.to_i32(), 240 + prev.y.to_i32(), 360 + next.x.to_i32(), 240 + next.y.to_i32())
+            prev = next
+        }
+    }
+    color(r, if g.immunity > 0 { 0xfff5dbu32 } else { 0x63d9bbu32 })
+    box_at(r, 349, 235, 22, 10)
+    box_at(r, 355, 229, 10, 22)
+    color(r, 0x13333e)
+    box_at(r, 356, 236, 8, 8)
+    color(r, 0xffdd9c)
+    box_at(r, 359, 236, 4, 4)
+}
+
+fn paint(r: Renderer, g: Game) needs { Sdl } {
+    color(r, 0x101c26)
+    let _ = Sdl.clear(r)
+    arena_view(r, g)
+    color(r, 0x162832)
+    box_at(r, 0, 0, 720, 32)
+    color(r, 0xc1ded6)
+    label(r, 12, 10, 2, "WAVE ${g.wave}   HULL ${g.hp}/${g.max_hp}   KILLS ${g.kills}   UPGRADE ${g.xp}/${upgrade_cost(g)}")
+    if g.mode == .Live {
+        color(r, 0xffcd87)
+        if chain(g) { label(r, 14, 450, 2, "CHAIN LIGHTNING") }
+        if nova(g) { label(r, 14, 430, 2, "SOLAR NOVA") }
+        return
+    }
+    color(r, 0x203640)
+    box_at(r, 84, 114, 552, 252)
+    color(r, 0x77d6ba)
+    box_at(r, 84, 114, 4, 252)
+    if g.mode == .Upgrade {
+        label(r, 108, 142, 4, "CHOOSE AN UPGRADE")
+        for i in 0..3u64 {
+            let item = g.offers[i]
+            let top = 196 + 36 * i.to_i32()
+            color(r, 0x2c484d)
+            box_at(r, 104, top, 512, 32)
+            color(r, 0xffe5b5)
+            label(r, 116, top + 10, 2, "${i + 1}  ${upgrade_name(item)} ${g.upgrades[item] + 1}   ${upgrade_note(item)}")
+        }
+        color(r, 0xb1cdc8)
+        label(r, 108, 318, 2, "COIL 2 + FORK 2 = CHAIN LIGHTNING")
+        label(r, 108, 338, 2, "EMBER 2 + PULSE 2 = SOLAR NOVA")
+    } else {
+        label(r, 108, 150, 5, if g.mode == .Over { "SIGNAL LOST" } else { "NIGHT CIRCUIT" })
+        color(r, 0xe7e0c8)
+        label(r, 108, 209, 2, "MOVE WITH WASD OR ARROWS OR DRAG TO STEER")
+        label(r, 108, 235, 2, "WEAPONS AUTO FIRE   CHOOSE UPGRADES WITH 1 2 3")
+        color(r, 0xffd080)
+        label(r, 108, 299, 3, if g.mode == .Over { "ENTER OR CLICK TO RESTART" } else { "ENTER OR CLICK TO LAUNCH" })
+    }
+}
+
+// Five rows of three monochrome pixels per glyph.
+fn glyph(ch: u8) -> u32 {
+    match ch {
+        65 => 0o25755, // A
+        66 => 0o65656, // B
+        67 => 0o34443, // C
+        68 => 0o65556, // D
+        69 => 0o74647, // E
+        70 => 0o74644, // F
+        71 => 0o34553, // G
+        72 => 0o55755, // H
+        73 => 0o72227, // I
+        74 => 0o11152, // J
+        75 => 0o55655, // K
+        76 => 0o44447, // L
+        77 => 0o57755, // M
+        78 => 0o57775, // N
+        79 => 0o25552, // O
+        80 => 0o65644, // P
+        81 => 0o25573, // Q
+        82 => 0o65655, // R
+        83 => 0o34216, // S
+        84 => 0o72222, // T
+        85 => 0o55557, // U
+        86 => 0o55552, // V
+        87 => 0o55775, // W
+        88 => 0o55255, // X
+        89 => 0o55222, // Y
+        90 => 0o71247, // Z
+        48 => 0o75557, // 0
+        49 => 0o26227, // 1
+        50 => 0o61247, // 2
+        51 => 0o61216, // 3
+        52 => 0o55711, // 4
+        53 => 0o74616, // 5
+        54 => 0o34652, // 6
+        55 => 0o71222, // 7
+        56 => 0o25252, // 8
+        57 => 0o25316, // 9
+        47 => 0o11244, // /
+        43 => 0o02720, // +
+        61 => 0o07070, // =
+        _ => 0
+    }
+}

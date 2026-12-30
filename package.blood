@@ -1,5 +1,9 @@
 Package {
     name: "arena"
-    version: "0.1.0"
+    version: "0.2.0"
     entry: "arena.main"
+    ffi: Ffi {
+        symbols: ["SDL_*"]
+        common: Link { libs: ["SDL2"] }
+    }
 }

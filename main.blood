@@ -1,39 +1,51 @@
 namespace arena
 
-pub fn kills_needed(level: u64) -> u64 {
-    5 + level * 3
+@repr(transparent) @derive(Copy)
+struct Window { priv raw: u64 }
+@repr(transparent) @derive(Copy)
+struct Renderer { priv raw: u64 }
+@repr(C) @derive(Copy)
+struct Rect { x: i32, y: i32, w: i32, h: i32 }
+
+// SDL_Event is a 56-byte union on desktop. Retain its alignment and read
+// only the common type and the scancode belonging to keyboard events.
+@repr(C)
+struct Event {
+    kind: u32 = 0, timestamp: u32 = 0, window_id: u32 = 0, flags: u32 = 0,
+    scancode: i32 = 0, keycode: i32 = 0, pad0: u64 = 0, pad1: u64 = 0,
+    pad2: u64 = 0, pad3: u64 = 0
 }
 
-pub fn wave_size(wave: u64) -> u64 {
-    6 + wave * 4
+extern service Sdl {
+    fn init(flags: u32) -> i32 = "SDL_Init"
+    fn quit() = "SDL_Quit"
+    fn window(title: std.ffi.CStr, x: i32, y: i32, w: i32, h: i32, flags: u32) -> Option<Window> = "SDL_CreateWindow"
+    fn destroy_window(w: Window) = "SDL_DestroyWindow"
+    fn renderer(w: Window, index: i32, flags: u32) -> Option<Renderer> = "SDL_CreateRenderer"
+    fn destroy_renderer(r: Renderer) = "SDL_DestroyRenderer"
+    fn size(r: Renderer, w: i32, h: i32) -> i32 = "SDL_RenderSetLogicalSize"
+    fn color(r: Renderer, red: u8, green: u8, blue: u8, alpha: u8) -> i32 = "SDL_SetRenderDrawColor"
+    fn clear(r: Renderer) -> i32 = "SDL_RenderClear"
+    fn fill(r: Renderer, rect: Rect) -> i32 = "SDL_RenderFillRect"
+    fn line(r: Renderer, x: i32, y: i32, xx: i32, yy: i32) -> i32 = "SDL_RenderDrawLine"
+    fn present(r: Renderer) = "SDL_RenderPresent"
+    fn poll(mut event: Event) -> i32 = "SDL_PollEvent"
+    fn mouse(mut x: i32, mut y: i32) -> u32 = "SDL_GetMouseState"
+    fn logical(r: Renderer, x: i32, y: i32, mut lx: f32, mut ly: f32) = "SDL_RenderWindowToLogical"
+    fn ticks() -> u32 = "SDL_GetTicks"
+    fn delay(ms: u32) = "SDL_Delay"
 }
 
-pub fn enemy_health(wave: u64) -> u64 {
-    2 + wave
-}
-
-pub fn shot_power(power: u64) -> u64 {
-    2 + power
-}
-
-pub fn can_merge(first: u64, second: u64) -> bool {
-    first >= 2 && second >= 2
-}
-
-pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
-    let first = kills_needed(0)
-    std.sys.Stdio.write_out("First upgrade at ${first} kills. Open index.html to play.\n")?
-}
-
-test "first and second upgrade costs" {
-    assert kills_needed(0) == 5
-    assert kills_needed(1) == 8
-}
-
-test "waves scale and merges require both components" {
-    assert wave_size(2) > wave_size(1)
-    assert enemy_health(2) > enemy_health(1)
-    assert shot_power(2) == 4
-    assert can_merge(2, 2)
-    assert !can_merge(2, 1)
+pub fn main() -> u8 {
+    provide { Sdl } {
+        if Sdl.init(32) != 0 { return 1 }
+        defer Sdl.quit()
+        let .Some(w) = Sdl.window(c"Night Circuit", 0x2fff0000, 0x2fff0000, 960, 640, 32) else { return 2 }
+        defer Sdl.destroy_window(w)
+        let .Some(r) = Sdl.renderer(w, -1, 0) else { return 3 }
+        defer Sdl.destroy_renderer(r)
+        let _ = Sdl.size(r, 720, 480)
+        play(r)
+        0
+    }
 }
